@@ -1,0 +1,406 @@
+// The room, its camera, and everything that moves. The page around it only sees `Room`.
+import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { THEMES, BOX, CASE, shelfY, slotX, materials, bookcase, room, filler } from './furniture.js'
+import { front, back, strip, plate, sticker, texture } from './paint.js'
+import { handheld, cartridge, opened, SCREEN, BODY } from './handheld.js'
+
+const FOV = 32, TAN = Math.tan(FOV * Math.PI / 360), HOLD = 5.2
+const ease = { out: t => 1 - (1 - t) ** 3, io: t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2), back: t => 1 + 2.1 * (t - 1) ** 3 + 1.1 * (t - 1) ** 2, line: t => t, in: t => t * t }
+const shade = (t, l) => new THREE.Color().setHSL((t.h % 360) / 360, t.s / 100, l / 100, THREE.SRGBColorSpace)
+const V = (x, y, z) => new THREE.Vector3(x, y, z)
+
+let R, cam, scene, hands, rig, quad, target, M, sun, lamps = [], env, wrap, onMove
+let calm = false, theme = '', dirty = 3, shadows = true, paused = false, quality = 'high'
+let games = [], cases = 1, look = 0, want = 0, lean = { x: 0, y: 0, tx: 0, ty: 0 }, dolly = 0, blur = 0, dim = 0
+let layout = null, fonts = { head: 'sans-serif', body: 'sans-serif' }
+const boxes = new Map(), tweens = new Set(), pictures = new Map()
+let held = null, focused = null, device = null, view = { w: 1, h: 1 }, panel = 0.42, skip = false
+
+// ---- moving things ----------------------------------------------------------
+
+function tween(ms, fn, curve = 'io') {
+  if (calm) { fn(1); poke(); return Promise.resolve() }
+  return new Promise(done => { tweens.add({ ms, fn, curve: ease[curve], t: 0, done }); poke() })
+}
+const poke = (n = 2) => { dirty = Math.max(dirty, n) }
+const move = (o, to, ms, curve) => { // position, quaternion and scale together
+  const p = o.position.clone(), q = o.quaternion.clone(), s = o.scale.x, tq = to.q || (to.r ? new THREE.Quaternion().setFromEuler(new THREE.Euler(...to.r)) : q.clone())
+  return tween(ms, t => { if (to.p) o.position.lerpVectors(p, to.p, t); o.quaternion.slerpQuaternions(q, tq, t); if (to.s != null) o.scale.setScalar(s + (to.s - s) * t) }, curve)
+}
+
+// ---- pictures ---------------------------------------------------------------
+
+function picture(url) {
+  if (!url) return Promise.resolve(null)
+  if (!pictures.has(url)) pictures.set(url, new Promise(done => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => done(i); i.onerror = () => done(null); i.src = url }))
+  return pictures.get(url)
+}
+const paintKey = b => JSON.stringify([b.title, b.developer, b.art, b.cover, b.tone, b.synopsis?.slice(0, 600), b.shots?.slice(0, 3), fonts])
+
+function dress(e) { // paints a box; pictures arrive a moment later
+  const b = e.game, key = paintKey(b)
+  if (e.key === key) return
+  e.key = key
+  const old = e.mats
+  Promise.all([picture(b.art), picture(b.cover)]).then(([art, cover]) => {
+    if (e.key !== key) return
+    const coat = c => new THREE.MeshPhysicalMaterial({ map: texture(c), roughness: 0.36, clearcoat: 0.3, clearcoatRoughness: 0.35, envMapIntensity: 0.6 })
+    const side = coat(strip(b, fonts.head, 128, 600, true)), long = coat(strip(b, fonts.head, 840, 128)), under = new THREE.MeshStandardMaterial({ color: shade(b.tone, 22), roughness: 0.6 })
+    e.mats = [side, side, long, under, coat(front(b, art, cover, fonts.head)), under]
+    e.mesh.material = e.mats
+    e.plate.material.map?.dispose(); e.plate.material.map = texture(plate(b.title, fonts.head)); e.plate.material.needsUpdate = true
+    e.back = null
+    if (old) for (const m of new Set(old)) { m.map?.dispose(); m.dispose() }
+    if (held?.entry === e) refit()
+    shadows = true; poke()
+  })
+}
+async function finishBack(e) { // the back is only printed once a box is picked up
+  if (e.back || !e.mats) return
+  const key = e.key, shots = (await Promise.all((e.game.shots || []).slice(0, 3).map(picture))).filter(Boolean)
+  if (e.key !== key || e.back) return
+  e.back = new THREE.MeshPhysicalMaterial({ map: texture(back(e.game, shots, fonts.head, fonts.body)), roughness: 0.36, clearcoat: 0.5, clearcoatRoughness: 0.3 })
+  e.mats[5] = e.back; if (held?.entry === e) refit(); poke()
+}
+
+// ---- building the room --------------------------------------------------------
+
+const boxGeo = new RoundedBoxGeometry(BOX.w, BOX.h, BOX.d, 3, 0.022), plateGeo = new THREE.PlaneGeometry(1.02, 0.112)
+let stage = null, builtFor = ''
+function clear(o) { o.traverse(x => { if (x.geometry && x.geometry !== boxGeo && x.geometry !== plateGeo) x.geometry.dispose(); if (x.isInstancedMesh) x.dispose() }) }
+
+function build(next) {
+  const key = `${next}|${cases}|${layout.fill.join()}`
+  if (builtFor === key) return
+  builtFor = key
+  const T = THEMES[next] || THEMES.lagoon
+  if (theme !== next) {
+    if (M) for (const m of Object.values(M)) { m.map?.dispose(); m.dispose() }
+    M = materials(T); theme = next
+    scene.background = new THREE.Color(T.wall).multiplyScalar(0.3)
+    sun.intensity = T.night ? 0.8 : 2.35; sun.color.set(T.night ? '#a9b8ff' : '#fff0d6'); scene.userData.hemi.intensity = T.night ? 0.4 : 0.5
+    scene.environmentIntensity = T.night ? 0.2 : 0.26
+  }
+  if (stage) { scene.remove(stage); clear(stage) }
+  stage = new THREE.Group(); stage.add(room(T, M, cases))
+  for (const l of lamps) scene.remove(l); lamps = []
+  for (let c = 0; c < cases; c++) {
+    const b = bookcase(M, c); b.position.x = c * CASE.gap; stage.add(b)
+    for (const i of layout.fill.filter(i => Math.floor(i / 12) === c)) { const f = filler(M, i + 1), at = place(i); f.position.x += at.x; f.position.y += at.y; f.position.z += -CASE.depth / 2 + 0.02; stage.add(f) }
+  }
+  for (let c = 0; c <= cases; c++) if (c % 2 || c === cases) { const l = new THREE.PointLight('#ffb765', T.night ? 62 : 46, 17, 1.75); l.position.set((c - 0.5) * CASE.gap + (c % 2 ? 0.75 : -0.1), 5.2, 0.75); scene.add(l); lamps.push(l) }
+  scene.add(stage); shadows = true; poke()
+}
+const place = i => { const c = Math.floor(i / 12), k = i % 12; return V(c * CASE.gap + slotX(k % 4), shelfY(Math.floor(k / 4)), 0) }
+
+// Few games are spread over the shelves with books between them; many fill every place.
+function arrange(n) {
+  cases = Math.max(1, Math.ceil(n / 12))
+  const at = [], used = new Set()
+  for (let c = 0; c < cases; c++) {
+    const here = Math.min(12, n - c * 12)
+    const rows = here <= 2 ? [1] : here <= 5 ? [0, 1] : [0, 1, 2], each = Math.ceil(here / rows.length)
+    let left = here
+    rows.forEach((r, j) => {
+      const m = Math.min(4, each, left), spots = [[], [[1], [2], [1]][j], [[1, 2], [0, 2], [1, 3]][j], [[0, 1, 2], [1, 2, 3], [0, 2, 3]][j], [0, 1, 2, 3]][m]
+      for (const k of spots) { const i = c * 12 + r * 4 + k; at.push(i); used.add(i) }
+      left -= m
+    })
+  }
+  return { at, fill: Array.from({ length: cases * 12 }, (_, i) => i).filter(i => !used.has(i)) }
+}
+
+function setGames(list, opts) {
+  games = list; fonts = opts.fonts; onMove = opts.onMove
+  layout = arrange(list.length); build(opts.wall)
+  const ids = new Set(list.map(g => g.id))
+  for (const [id, e] of boxes) if (!ids.has(id)) { scene.remove(e.group); if (e.mats) for (const m of new Set(e.mats)) { m.map?.dispose(); m.dispose() } boxes.delete(id) }
+  list.forEach((g, i) => {
+    let e = boxes.get(g.id)
+    if (!e) {
+      e = { id: g.id, group: new THREE.Group(), lift: 0 }
+      e.mesh = new THREE.Mesh(boxGeo, new THREE.MeshStandardMaterial({ color: '#444' })); e.mesh.castShadow = e.mesh.receiveShadow = true
+      e.plate = new THREE.Mesh(plateGeo, new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.25 }))
+      e.group.add(e.mesh, e.plate); scene.add(e.group); boxes.set(g.id, e)
+    }
+    const at = place(layout.at[i]); let h = 0; for (const c of g.id) h = (h * 31 + c.charCodeAt(0)) >>> 0
+    e.index = i; e.case = Math.floor(layout.at[i] / 12); e.group.position.copy(at)
+    e.turn = ((h % 100) / 100 - 0.5) * 0.09; e.home = V(0, BOX.h / 2 + 0.002, -0.42)
+    e.plate.position.set(0, -0.055, 0.0465)
+    if (held?.entry !== e) { e.mesh.position.copy(e.home); e.mesh.rotation.set(0, e.turn, 0) }
+    e.game = g; e.mesh.userData.id = g.id
+    e.mesh.visible = held?.entry !== e
+    e.gone = g.missing
+  })
+  want = Math.min(want, cases - 1); wake(); poke(3)
+}
+function wake() { for (const e of boxes.values()) if (Math.abs(e.case - want) <= 1) dress(e) }
+
+// ---- the camera ----------------------------------------------------------------
+
+const far = () => { const a = view.w / view.h, h = 9.15 / 2 / TAN, w = (CASE.width + 0.6) / 2 / TAN / a; return Math.max(h, w) }
+function aim() {
+  const d = far() * (1 + dolly * 0.38)
+  cam.position.set(look * CASE.gap + lean.x * 0.75, 4.7 + lean.y * 0.4 + dolly * 0.5, d)
+  cam.lookAt(look * CASE.gap + lean.x * 0.18, 4.02 - dolly * 0.25, -0.5)
+  cam.updateMatrixWorld(); rig.position.copy(cam.position); rig.quaternion.copy(cam.quaternion); rig.updateMatrixWorld()
+  const x = look * CASE.gap
+  if (Math.abs(sun.target.position.x - x) > 0.01) { sun.position.set(x - 6.5, 11.5, 11); sun.target.position.set(x, 3.6, -0.5); sun.target.updateMatrixWorld(); shadows = true }
+}
+function rects() { // where each box is on the page, for the buttons over them
+  const out = [], v = V(), W = view.w, H = view.h
+  for (const e of boxes.values()) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+    for (const sx of [-1, 1]) for (const sy of [0, 1]) { v.set(e.group.position.x + sx * BOX.w / 2, e.group.position.y + sy * BOX.h, -0.25).project(cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+    out.push([e.id, x0, y0, x1 - x0, y1 - y0])
+  }
+  return out
+}
+function goCase(n) { n = Math.max(0, Math.min(cases - 1, n)); if (n === want) return false; want = n; wake(); poke(); return true }
+function focus(id, follow) { if (focused === id) return; focused = id; const e = boxes.get(id); if (follow && e && e.case !== want) goCase(e.case); poke() }
+
+// ---- the box in your hands -------------------------------------------------------
+
+const REST = { x: 0.1, y: 0.46, z: 1 }, pose = { ...REST }, vel = { x: 0, y: 0 }
+let goal = null, dragging = false, touched = 0
+const clamp = v => Math.max(-1.25, Math.min(1.25, v))
+const spot = () => { // the middle of the space the menu leaves free
+  const h = 2 * HOLD * TAN, w = h * view.w / view.h, free = w * (1 - panel)
+  return { p: V(-w / 2 + free / 2, 0.1, -HOLD), s: Math.min(free * 0.72 / BOX.w, h * 0.5 / BOX.h, 1.15) }
+}
+function refit() { if (!held) return; held.mesh.material = held.entry.mats || held.mesh.material }
+
+async function take(id) {
+  const e = boxes.get(id)
+  if (!e) return
+  if (held) drop()
+  look = calm ? want = e.case : look; want = e.case
+  focused = null
+  aim()
+  const mesh = new THREE.Mesh(boxGeo, e.mesh.material), g = new THREE.Group(); g.add(mesh)
+  const m = new THREE.Matrix4().multiplyMatrices(rig.matrixWorld.clone().invert(), e.mesh.matrixWorld)
+  m.decompose(g.position, g.quaternion, g.scale)
+  rig.add(g); e.mesh.visible = false; shadows = true
+  held = { entry: e, group: g, mesh, free: false }; Object.assign(pose, REST); goal = null; vel.x = vel.y = 0
+  finishBack(e)
+  const to = spot(), mine = held
+  tween(700, t => { blur = Math.max(blur, t); dim = Math.max(dim, t * 0.62) }, 'out')
+  await move(g, { p: g.position.clone().add(V(0, 0.15, 1.6)), s: g.scale.x }, 210, 'out')
+  if (held !== mine) return
+  await move(g, { p: to.p, s: to.s, r: [pose.x, pose.y + Math.PI * 2 * 0, 0] }, 640, 'out')
+  if (held === mine) { mine.free = true; touched = performance.now() }
+}
+function drop() { if (!held) return; rig.remove(held.group); held.entry.mesh.visible = true; held = null; shadows = true; poke() }
+async function putBack() {
+  const h = held
+  if (!h) return
+  h.free = false; want = h.entry.case; aim(); h.entry.mesh.updateWorldMatrix(true, false)
+  const m = new THREE.Matrix4().multiplyMatrices(rig.matrixWorld.clone().invert(), h.entry.mesh.matrixWorld), p = V(), q = new THREE.Quaternion(), s = V(); m.decompose(p, q, s)
+  tween(460, t => { blur = 1 - t; dim = 0.62 * (1 - t) }, 'io')
+  await move(h.group, { p: p.clone().add(V(0, 0.12, 1.1)), q, s: s.x }, 380, 'io')
+  if (held !== h) return
+  await move(h.group, { p, q, s: s.x }, 170, 'out')
+  if (held === h) drop()
+}
+
+// ---- launching ---------------------------------------------------------------------
+
+let ac
+function sound(kind) {
+  if (!Room.sounds) return
+  ac ||= new AudioContext()
+  const t = ac.currentTime, out = ac.createGain(); out.gain.value = 0.16; out.connect(ac.destination)
+  const tone = (f, at, len, type = 'sine', v = 1, to) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t + at); if (to) o.frequency.exponentialRampToValueAtTime(to, t + at + len); g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(v, t + at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + at + len); o.connect(g).connect(out); o.start(t + at); o.stop(t + at + len + 0.02) }
+  const noise = (at, len, f, v) => { const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * len, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2; const q = ac.createBiquadFilter(), g = ac.createGain(); q.type = 'bandpass'; q.frequency.value = f; g.gain.value = v; n.buffer = b; n.connect(q).connect(g).connect(out); n.start(t + at) }
+  if (kind === 'card') noise(0, 0.22, 1400, 1.6)
+  if (kind === 'slide') noise(0, 0.3, 2600, 0.7)
+  if (kind === 'click') { noise(0, 0.05, 3200, 3); tone(190, 0, 0.09, 'square', 0.5, 80) }
+  if (kind === 'boot') { tone(1046.5, 0, 0.12, 'triangle', 0.9); tone(1568, 0.1, 0.85, 'triangle', 0.9); tone(2093, 0.1, 0.6, 'sine', 0.35) }
+  if (kind === 'off') tone(420, 0, 0.22, 'triangle', 0.7, 90)
+}
+
+// Where the handheld sits when it faces you. `px` is the wanted screen width in page pixels.
+function facing(px, py) {
+  const D = 4.4, unit = view.h / (2 * D * TAN), s = Math.min(px / SCREEN.w / unit, py / SCREEN.h / unit)
+  return { p: V(0, 0, -D - SCREEN.z * s), r: [0, 0, 0], s }
+}
+function sizes(mode, fixed) { // fixed: a game window that cannot be resized, in page pixels
+  if (fixed) return [Math.min(fixed.w, view.w), Math.min(fixed.h, view.h)]
+  const w = view.w, h = view.h
+  if (mode === 'close') { // the 200 leaves room beside it for the buttons
+    const k = Math.min((w - 200) / SCREEN.w, h * 0.985 / SCREEN.h); return [k * SCREEN.w, k * SCREEN.h]
+  }
+  const k = Math.min(w * 1.0 / BODY.w, h * 0.9 / BODY.h); return [k * SCREEN.w, k * SCREEN.h]
+}
+function screenRect() {
+  const v = [[-1, 1], [1, -1]].map(([x, y]) => V(x * SCREEN.w / 2, y * SCREEN.h / 2, SCREEN.z).applyMatrix4(device.group.matrixWorld).project(cam))
+  const x = (v[0].x + 1) / 2 * view.w, y = (1 - v[0].y) / 2 * view.h
+  return { x, y, w: (v[1].x + 1) / 2 * view.w - x, h: (1 - v[1].y) / 2 * view.h - y }
+}
+
+// Opens the box, moves the cartridge across and faces the screen. `onInsert` starts the game.
+async function play(onInsert) {
+  const h = held
+  if (!h) return
+  h.free = false; skip = false; panel = 0
+  const mid = V(0, -0.25, -HOLD), hull = opened(h.entry.mats || Array(6).fill(h.mesh.material)), g = h.group
+  await move(g, { p: mid, r: [0.36, -0.32, 0], s: 1 }, 620, 'io')
+  g.remove(h.mesh); g.add(hull.group)
+  sound('card'); await tween(420, t => hull.open(t), 'back')
+  const b = h.entry.game, [art, cover] = await Promise.all([picture(b.art), picture(b.cover)])
+  const cart = cartridge(sticker(b, art, cover, fonts.head), shade({ h: b.tone.h, s: Math.min(40, b.tone.s) }, 42)); cart.position.set(0, -0.08, 0); cart.scale.setScalar(0.98)
+  g.add(cart); sound('slide')
+  await move(cart, { p: V(0, 1.42, 0), r: [0, 0, 0] }, 560, 'out')
+  rig.attach(cart); device = handheld(fonts.head); device.cart = cart; device.hull = hull
+  const d = device.group; d.position.set(0.2, -3.6, -4.9); d.rotation.set(0.9, -0.5, 0.35); rig.add(d)
+  await Promise.all([
+    move(g, { p: V(-4.6, -0.6, -HOLD - 0.6), r: [0.2, -1.2, 0.25] }, 640, 'in'),
+    move(cart, { p: V(0, 1.02, -4.75), r: [0.42, Math.PI * 2 - 0.001, 0], s: 0.95 }, 760, 'io'),
+    move(d, { p: V(0, -0.42, -4.8), r: [0.52, 0, 0], s: 1 }, 820, 'out')
+  ])
+  // Down into the slot
+  d.attach(cart); const slot = V(0, BODY.h / 2 - 0.06, -0.05)
+  await move(cart, { p: slot.clone().add(V(0, 0.62, 0)), r: [0, 0, 0], s: 0.95 }, 220, 'io')
+  const started = Promise.resolve().then(onInsert)
+  started.catch(() => {})
+  await move(cart, { p: slot, s: 0.95 }, 230, 'in')
+  sound('click')
+  await move(d, { p: d.position.clone().add(V(0, -0.06, 0)) }, 70, 'out'); await started
+  const f = facing(...sizes('far'))
+  g.visible = false
+  await Promise.all([move(d, f, 620, 'io'), tween(500, t => { dim = 0.62 + 0.2 * t }, 'io')])
+  sound('boot')
+  await tween(1500, t => device?.show('boot', t, b.title), 'line')
+  device?.show('wait', 0, 'Starting')
+  return true
+}
+async function setView(mode, fixed, slow = true) {
+  if (!device) return null
+  const f = facing(...sizes(mode, fixed)); device.mode = mode; device.fixed = fixed
+  if (slow) await move(device.group, f, 360, 'io'); else { device.group.position.copy(f.p); device.group.rotation.set(0, 0, 0); device.group.scale.setScalar(f.s) }
+  aim(); draw(); return screenRect()
+}
+async function eject() { // everything in reverse, a little quicker
+  const h = held, dv = device
+  if (!h || !dv) return
+  paused = false; dv.show('off'); sound('off'); skip = false
+  const d = dv.group, cart = dv.cart, g = h.group
+  await move(d, { p: V(0, -0.42, -4.8), r: [0.5, 0, 0], s: 1 }, 420, 'io')
+  await move(cart, { p: V(0, BODY.h / 2 + 0.75, -0.05) }, 240, 'out'); rig.attach(cart); g.visible = true
+  g.position.set(-4, -0.4, -HOLD); g.rotation.set(0.36, -0.9, 0)
+  await Promise.all([move(d, { p: V(0.3, -3.8, -4.9), r: [0.9, 0.4, -0.3] }, 420, 'in'), move(g, { p: V(0, -0.25, -HOLD), r: [0.36, -0.32, 0], s: 1 }, 460, 'out'), move(cart, { p: V(0, 1.3, -HOLD - 0.2), r: [0.36, -0.32, 0], s: 0.98 }, 460, 'io')])
+  g.attach(cart); await move(cart, { p: V(0, -0.08, 0), r: [0, 0, 0] }, 300, 'in')
+  sound('card'); await tween(240, t => dv.hull.open(1 - t), 'io')
+  g.remove(cart, dv.hull.group); g.add(h.mesh); rig.remove(d); device = null
+  Object.assign(pose, REST); dim = 0.62
+}
+async function settle(share) { panel = share; if (!held) return; const s = spot(), h = held; h.free = false; await move(h.group, { p: s.p, s: s.s, r: [pose.x, pose.y, 0] }, 380, 'out'); if (held === h && !device) { h.free = true; touched = performance.now() } }
+
+// ---- drawing -------------------------------------------------------------------------
+
+function draw() {
+  if (shadows) { R.shadowMap.needsUpdate = true; shadows = false }
+  R.setRenderTarget(target); R.clear(); R.render(scene, cam); R.setRenderTarget(null)
+  quad.material.uniforms.blur.value = blur; quad.material.uniforms.dim.value = dim
+  R.autoClear = false; R.clear(); R.render(quad, quadCam)
+  if (held) R.render(hands, cam)
+}
+const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+let last = 0
+function step(ms) {
+  for (const t of [...tweens]) { t.t = skip ? 1 : Math.min(1, t.t + ms / t.ms); t.fn(t.t >= 1 ? 1 : t.curve(t.t)); poke(); if (t.t >= 1) { tweens.delete(t); t.done() } }
+  const k = calm ? 1 : 1 - Math.exp(-ms / 170)
+  if (Math.abs(want - look) > 0.0005) { look += (want - look) * k; poke() } else look = want
+  for (const a of ['x', 'y']) { const d = lean['t' + a] - lean[a]; if (Math.abs(d) > 0.002) { lean[a] += d * (calm ? 1 : 1 - Math.exp(-ms / 260)); if (!device) poke() } }
+  for (const e of boxes.values()) { // the box under the pointer leans out to meet you
+    const to = focused === e.id && !held ? 1 : 0, d = to - e.lift
+    if (Math.abs(d) < 0.002) { if (e.lift !== to) { e.lift = to; shadows = true; poke() } continue }
+    e.lift += d * (calm ? 1 : 1 - Math.exp(-ms / 75)); const l = e.lift
+    e.mesh.position.set(e.home.x, e.home.y + l * 0.1, e.home.z + l * 0.95); e.mesh.rotation.set(l * 0.05, e.turn + l * 0.3, 0); shadows = true; poke()
+  }
+  if (held?.free) {
+    const now = performance.now(), f = ms / 16.7
+    if (goal) { let left = 0; for (const a of ['x', 'y', 'z']) { const d = goal[a] - pose[a]; pose[a] += d * (calm ? 1 : Math.min(1, 0.14 * f)); left += Math.abs(d) } if (left < 0.002) goal = null; touched = now; poke() } else if (!dragging && Math.abs(vel.x) + Math.abs(vel.y) > 0.0006) { pose.y += vel.y * f; pose.x = clamp(pose.x + vel.x * f); vel.x *= 0.94 ** f; vel.y *= 0.94 ** f; touched = now; poke() }
+    const s = calm || dragging || !document.hasFocus() ? 0 : Math.min(1, Math.max(0, (now - touched - 1800) / 1500))
+    if (s) poke()
+    held.group.rotation.set(pose.x + s * Math.sin(now / 1900) * 0.035, pose.y + s * Math.sin(now / 2700) * 0.12, 0); held.group.scale.setScalar(spot().s * pose.z)
+  }
+  aim()
+}
+function loop(now) {
+  requestAnimationFrame(loop)
+  const ms = Math.min(50, now - last); last = now
+  if (paused || document.hidden) return
+  step(ms)
+  if (dirty > 0) { dirty--; draw(); if (!device) onMove?.(rects()) }
+}
+
+function resize() {
+  const w = wrap.clientWidth, h = wrap.clientHeight
+  if (!w || !h) return
+  view = { w, h }
+  const dpr = Math.min(devicePixelRatio, quality === 'light' ? 1 : 2) * (quality === 'light' ? 0.85 : 1)
+  R.setPixelRatio(dpr); R.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix()
+  target.setSize(Math.round(w * dpr), Math.round(h * dpr))
+  if (held?.free) { const s = spot(); held.group.position.copy(s.p) }
+  aim(); poke(3)
+}
+
+export function init(canvasEl, opts = {}) {
+  quality = opts.quality || 'high'
+  try { R = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' }) } catch { return false }
+  wrap = canvasEl.parentElement
+  R.toneMapping = THREE.NeutralToneMapping; R.toneMappingExposure = 1
+  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.shadowMap.autoUpdate = false
+  scene = new THREE.Scene(); hands = new THREE.Scene(); cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 80); rig = new THREE.Group(); hands.add(rig)
+  const pm = new THREE.PMREMGenerator(R); env = pm.fromScene(new RoomEnvironment(), 0.03).texture; pm.dispose()
+  scene.environment = env; hands.environment = env; hands.environmentIntensity = 0.62
+  const hemi = new THREE.HemisphereLight('#fff6e6', '#6b4c33', 0.8); scene.add(hemi); scene.userData.hemi = hemi
+  sun = new THREE.DirectionalLight('#fff0d6', 2.5); sun.castShadow = true; const q = quality === 'light' ? 1024 : 2048; sun.shadow.mapSize.set(q, q); Object.assign(sun.shadow.camera, { left: -8.6, right: 8.6, top: 7, bottom: -7, near: 2, far: 32 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.022; sun.shadow.radius = 9; sun.shadow.blurSamples = 16; sun.position.set(-6.5, 11.5, 11.01); sun.target.position.x = 1e3; scene.add(sun, sun.target)
+  const kit = new THREE.Group(), a = new THREE.DirectionalLight('#fff4e2', 2.2), b = new THREE.DirectionalLight('#9fc4ff', 0.7); a.position.set(-3, 4, 3); b.position.set(4, -1, 1); for (const l of [a, b]) { kit.add(l, l.target); l.target.position.set(0, 0, -5) } rig.add(kit)
+  target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: quality === 'light' ? 2 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
+  quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    uniforms: { map: { value: target.texture }, blur: { value: 0 }, dim: { value: 0 } }, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+    fragmentShader: `uniform sampler2D map; uniform float blur, dim; varying vec2 v;
+      void main(){
+        vec3 c = vec3(0.); float n = 0.;
+        if (blur < .01) c = texture2D(map, v).rgb;
+        else { vec2 px = blur * vec2(.0055, .0055 * float(textureSize(map, 0).x) / float(textureSize(map, 0).y));
+          for (int i = 0; i < 20; i++) { float a = float(i) * 2.39996, r = sqrt(float(i) / 20.); c += textureLod(map, v + vec2(cos(a), sin(a)) * r * px, blur * 2.4).rgb; n += 1.; } c /= n; }
+        vec2 d = v - .5; c *= 1. - dot(d, d) * .62; c *= 1. - dim;
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` }))
+  addEventListener('resize', resize)
+  canvasEl.addEventListener('webglcontextlost', e => { e.preventDefault(); opts.onLost?.() })
+  requestAnimationFrame(loop)
+  return true
+}
+
+function enter() { resize(); if (calm) return; dolly = 1; tween(1500, t => { dolly = 1 - t }, 'io') }
+
+export const Room = {
+  init, setGames, resize, enter, focus, goCase, take, putBack, drop, play, setView, eject, settle, rects, screenRect, sounds: true,
+  get cases() { return cases }, get at() { return want }, get busy() { return tweens.size > 0 }, get device() { return !!device },
+  caseOf: id => boxes.get(id)?.case ?? 0,
+  setCalm(v) { calm = v; if (v) poke() }, isCalm: () => calm,
+  hurry() { skip = true; setTimeout(() => { skip = false }, 60) },
+  leanTo(x, y) { if (calm) return; lean.tx = x; lean.ty = y; poke() },
+  screen(kind, text) { device?.show(kind, 0, text); poke(); if (paused) draw() },
+  pause(v) { paused = v; poke(3) },
+  spin(dx, dy) { goal = null; pose.y += dx; pose.x = clamp(pose.x + dy); touched = performance.now(); poke() },
+  throw(dx, dy) { vel.y = dx; vel.x = dy; poke() },
+  hold(v) { dragging = v; if (v) { vel.x = vel.y = 0; goal = null } poke() },
+  flip() { goal = { x: REST.x, y: (Math.round((pose.y - REST.y) / Math.PI) + 1) * Math.PI + REST.y, z: pose.z }; vel.x = vel.y = 0; poke() },
+  straight() { const t = Math.PI * 2; pose.y = ((pose.y + Math.PI) % t + t) % t - Math.PI; goal = { ...REST }; vel.x = vel.y = 0; poke() },
+  haze(v) { const a = blur, b = dim; tween(450, t => { blur = a + (v - a) * t; dim = b + (v * 0.62 - b) * t }) },
+  relax() { blur = dim = 0; panel = 0; poke() },
+  zoom(k) { goal = null; pose.z = Math.max(0.6, Math.min(1.6, pose.z * k)); touched = performance.now(); poke() },
+  shot() { step(0); draw(); return R.domElement.toDataURL('image/png') }, // for tests
+  tick(ms) { for (let t = 0; t < ms; t += 16) step(16) }
+}
+window.Room = Room

@@ -77,12 +77,14 @@ class Reader {
       case 'I': {
         if (this.b[this.p] === 0x3a) { this.p--; node.v = this.symbol(); node.t = ':'; return done() }
         const inner = this.value(true)
+        inner.wrapped = true
         if (!inner.ivarsRead) { inner.ivars = inner.ivars || {}; this.pairs(inner.ivars) }
         return inner
       }
       case '"': node.v = this.bytes(); this.add(node); return done()
       case 'f': {
         const s = this.bytes().toString('latin1').split('\0')[0]
+        node.raw = this.b.subarray(node.start, this.p)
         node.v = s === 'inf' ? Infinity : s === '-inf' ? -Infinity : Number(s)
         this.add(node); return done()
       }
@@ -94,7 +96,7 @@ class Reader {
         node.v = sign * v
         this.add(node); return done()
       }
-      case '/': node.v = this.bytes(); this.byte(); this.add(node); return done()
+      case '/': node.v = this.bytes(); node.opt = this.byte(); this.add(node); return done()
       case '[': {
         this.add(node); node.v = []
         for (let n = this.int(); n > 0; n--) node.v.push(this.value())
@@ -116,8 +118,8 @@ class Reader {
         this.add(node); return done()
       }
       case 'U': node.cls = this.symbol(); this.add(node); node.v = this.value(); return done()
-      case 'e': this.symbol(); return this.value(hasIvars)
-      case 'C': { const c = this.symbol(); const n = this.value(hasIvars); n.cls = c; return n }
+      case 'e': { const m = this.symbol(); const n = this.value(hasIvars); (n.extended ||= []).unshift(m); return n }
+      case 'C': { const c = this.symbol(); const n = this.value(hasIvars); n.cls = n.sub = c; return n }
       case 'd': node.cls = this.symbol(); this.add(node); node.v = this.value(); return done()
       case 'c': case 'm': case 'M': node.v = this.bytes().toString('utf8'); this.add(node); return done()
       default: throw new Error(`Unknown data at byte ${start}`)
@@ -163,6 +165,84 @@ const encodeStr = s => {
   return Buffer.concat([Buffer.from('"'), encodeInt(b.length), b])
 }
 
+// ---- writing a whole file ----------------------------------------------------
+// Turns nodes back into a file. Ruby numbers every object and symbol as it goes,
+// so anything that adds or removes objects has to write the file out again.
+// Callers must first check that `write(parseAll(x))` gives back x exactly.
+class Writer {
+  constructor() { this.out = []; this.syms = new Map(); this.objs = new Map() }
+  raw(...b) { this.out.push(...b) }
+  tag(c) { this.out.push(Buffer.from(c, 'latin1')) }
+  int(n) { this.out.push(encodeInt(n)) }
+  bytes(b) { this.int(b.length); this.out.push(b) }
+  symbol(s) {
+    if (this.syms.has(s)) { this.tag(';'); this.int(this.syms.get(s)); return }
+    const b = Buffer.from(s, 'utf8'), plain = b.length === s.length
+    if (!plain) this.tag('I')
+    this.tag(':'); this.bytes(b)
+    this.syms.set(s, this.syms.size)
+    if (!plain) { this.int(1); this.symbol('E'); this.tag('T') }
+  }
+  pairs(o) {
+    const k = Object.keys(o)
+    this.int(k.length)
+    for (const x of k) { this.symbol(x); this.value(o[x]) }
+  }
+  value(n) {
+    if (n.t === '0' || n.t === 'T' || n.t === 'F') return this.tag(n.t)
+    if (n.t === 'i') { this.tag('i'); return this.int(n.v) }
+    if (n.t === ':') return this.symbol(n.v)
+    if (this.objs.has(n)) { this.tag('@'); return this.int(this.objs.get(n)) }
+    const add = () => this.objs.set(n, this.objs.size)
+    if (n.wrapped) this.tag('I')
+    for (const m of n.extended || []) { this.tag('e'); this.symbol(m) }
+    if (n.sub) { this.tag('C'); this.symbol(n.sub) }
+    switch (n.t) {
+      case '"': this.tag('"'); this.bytes(n.v); add(); break
+      case 'f': this.raw(n.raw); add(); break
+      case 'l': {
+        let v = n.v < 0n ? -n.v : n.v
+        const b = []
+        while (v) { b.push(Number(v & 255n)); v >>= 8n }
+        if (b.length % 2) b.push(0)
+        this.tag(n.v < 0n ? 'l-' : 'l+'); this.int(b.length / 2); this.raw(Buffer.from(b)); add(); break
+      }
+      case '/': this.tag('/'); this.bytes(n.v); this.raw(Buffer.from([n.opt])); add(); break
+      case '[': add(); this.tag('['); this.int(n.v.length); for (const x of n.v) this.value(x); break
+      case '{': case '}':
+        add(); this.tag(n.t); this.int(n.v.length)
+        for (const [k, v] of n.v) { this.value(k); this.value(v) }
+        if (n.t === '}') this.value(n.def)
+        break
+      case 'o': case 'S': add(); this.tag(n.t); this.symbol(n.cls); this.pairs(n.ivars); break
+      case 'u':
+        this.tag('u'); this.symbol(n.cls); this.bytes(n.v)
+        if (n.wrapped) this.pairs(n.ivars)
+        add(); return
+      case 'U': case 'd': add(); this.tag(n.t); this.symbol(n.cls); this.value(n.v); break
+      case 'c': case 'm': case 'M': this.tag(n.t); this.bytes(Buffer.from(n.v, 'utf8')); add(); break
+      default: throw new Error('This save holds something that cannot be written back')
+    }
+    if (n.wrapped) this.pairs(n.ivars || {})
+  }
+}
+function writeAll(roots) {
+  const parts = []
+  for (const r of roots) { const w = new Writer(); w.value(r); parts.push(Buffer.from([4, 8]), Buffer.concat(w.out)) }
+  return Buffer.concat(parts)
+}
+
+// New values to place in a file
+const make = {
+  nil: () => ({ t: '0', v: null }),
+  bool: b => ({ t: b ? 'T' : 'F', v: !!b }),
+  int: n => (n < 2 ** 30 && n >= -(2 ** 30) ? { t: 'i', v: n } : { t: 'l', v: BigInt(n) }),
+  sym: s => ({ t: ':', v: s }),
+  str: (s, utf8 = true) => ({ t: '"', v: Buffer.from(s, 'utf8'), ivars: utf8 ? { E: { t: 'T', v: true } } : {}, ...(utf8 ? { wrapped: true } : {}) }),
+  arr: v => ({ t: '[', v }),
+  hash: v => ({ t: '{', v })
+}
+
 // edits: [{ node, value }]. Only plain integers and strings may be replaced.
 function splice(buf, edits) {
   const list = edits.map(({ node, value }) => {
@@ -183,7 +263,7 @@ function splice(buf, edits) {
 
 // Convenience readers
 const text = n => (n && n.t === '"' ? n.v.toString('utf8') : n && n.t === ':' ? n.v : null)
-const num = n => (n && (n.t === 'i' || n.t === 'f') ? n.v : null)
+const num = n => (n && (n.t === 'i' || n.t === 'f') ? n.v : n && n.t === 'l' ? Number(n.v) : null)
 const list = n => (n && n.t === '[' ? n.v : [])
 const iv = (n, k) => (n && n.ivars ? n.ivars[k] : undefined)
 const get = (n, key) => {
@@ -192,4 +272,4 @@ const get = (n, key) => {
   return hit && hit[1]
 }
 
-module.exports = { parseAll, splice, text, num, list, iv, get }
+module.exports = { parseAll, writeAll, make, splice, text, num, list, iv, get }

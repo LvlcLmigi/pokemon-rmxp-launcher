@@ -1,14 +1,17 @@
 {
   "name": "fangame-shelf",
   "productName": "Fangame Shelf",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A display shelf and launcher for RPG Maker XP Pokemon Essentials games",
   "main": "src/main.js",
   "private": true,
   "author": "LvlcLmigi",
   "scripts": {
+    "build": "esbuild src/room/index.js --bundle --minify --format=iife --target=chrome140 --outfile=src/ui/room.js",
+    "prestart": "npm run build",
     "start": "electron .",
     "test": "node --test test/*.test.js",
+    "predist": "npm run build",
     "dist": "electron-builder --win nsis --x64 --publish never",
     "smoke": "node test/smoke.js"
   },
@@ -16,6 +19,7 @@
     "appId": "io.github.lvlclmigi.fangameshelf",
     "files": [
       "src/**/*",
+      "!src/room/**",
       "package.json"
     ],
     "directories": {
@@ -46,6 +50,11 @@
     "7z-bin": "26.6.1",
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
-    "playwright-core": "1.66.1"
+    "esbuild": "^0.28.2",
+    "playwright-core": "1.66.1",
+    "three": "^0.188.0"
+  },
+  "dependencies": {
+    "koffi": "^3.5.1"
   }
 }

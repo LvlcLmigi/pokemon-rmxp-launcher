@@ -1,17 +1,16 @@
 'use strict'
 const $ = s => document.querySelector(s)
-const shelfEl = $('#shelf'), stage = $('#stage'), panel = $('#panel'), dexEl = $('#dex')
+const shelfEl = $('#shelf'), stage = $('#stage'), panel = $('#panel'), dexEl = $('#dex'), linkEl = $('#link'), playEl = $('#playing')
 const shown = new Set() // Pokemon revealed one at a time
 const app = $('#app'), dlg = $('#dialog')
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const media = (p, v = '') => `shelf://media/${encodeURIComponent(p)}${v ? `?v=${v}` : ''}`
 
-let S = null
-const V = { page: 'shelf', id: null, tab: 'about', q: '', sort: 'recent', only: '', folder: null, find: '', limit: 120, dexSave: '', dexShow: '', dexFind: '', dex: false, dexSel: null }
+let S = null, threeD = false
+const V = { page: 'shelf', id: null, tab: 'about', q: '', sort: 'recent', only: '', folder: null, find: '', limit: 120, dexSave: '', dexShow: '', dexFind: '', dex: false, dexSel: null, fuse: null, link: false, view: 'far' }
 let dexData = null, saveData = null, folderData = null, spriteData = null, spriteVersion = 1, systemFonts = null
 
 const WALLS = { lagoon: 'Lagoon', berry: 'Berry', sky: 'Sky', plaster: 'Plaster', night: 'Night' }
-const SHAPES = { tall: ['Tall box', '2/3', 11, 17], case: ['Handheld case', '1.12/1', 14, 19], square: ['Square box', '1/1', 13, 18] }
 const STATUS = ['', 'Playing', 'Finished', 'On hold', 'Want to play']
 const FONTS = ['Fredoka', 'Figtree', 'Pixelify Sans']
 
@@ -42,23 +41,8 @@ function tone(g) {
 }
 const toneStyle = g => { const t = tone(g); return `--h:${t.h};--s:${t.s}` }
 
-function box(g) {
-  if (g.cover) return `<span class="box" style="${toneStyle(g)}"><img class="full" src="${media(g.cover)}" alt=""></span>`
-  const m = g.title.match(/^(pok[eé]mon)[\s:-]+(.+)$/i)
-  const name = m ? m[2] : g.title
-  const pic = g.art ? `<img src="${media(g.art)}" alt="">` : '<span class="blank"></span>'
-  return `<span class="box" style="${toneStyle(g)}"><span class="made"><header>${m ? `<small>${esc(m[1])}</small>` : ''}<b class="${name.length > 16 ? 'long' : ''}">${esc(name)}</b></header>${pic}<footer>${esc(g.developer || 'RPG Maker XP')}</footer></span></span>`
-}
-
-const spineOf = g => `<span class="face spine" data-f="spine" style="${toneStyle(g)}"><b>${esc(g.title)}</b></span>`
-const plainFace = (f, g) => `<span class="face ${f}" data-f="${f}" style="${toneStyle(g)}"></span>`
-function cube(g, whole) {
-  const back = whole ? `<span class="face back" data-f="back" style="${toneStyle(g)}"><span class="blurb"><b>${esc(g.title)}</b>
-    <span class="says">${esc(g.synopsis ? g.synopsis.slice(0, 420) + (g.synopsis.length > 420 ? '…' : '') : 'No synopsis on the back of this box yet. Look the game up, or write one under Edit.')}</span>
-    ${g.shots.length ? `<span class="snaps">${g.shots.slice(0, 2).map(p => `<img src="${media(p)}" alt="">`).join('')}</span>` : ''}
-    <small>${esc(g.developer ? `Made by ${g.developer}` : 'Made with RPG Maker XP')}</small></span></span>${plainFace('base', g)}` : ''
-  return `<span class="cube"><span class="face front" data-f="front">${box(g)}</span>${spineOf(g)}${plainFace('edge', g)}${plainFace('top', g)}${back}</span>`
-}
+// Only drawn when 3D graphics are not available.
+const flatBox = g => `<span class="flatbox" style="${toneStyle(g)}">${g.cover || g.art ? `<img src="${media(g.cover || g.art)}" alt="">` : ''}${g.cover ? '' : `<b>${esc(g.title)}</b>`}</span>`
 
 // ---- look and fonts --------------------------------------------------------
 const loaded = new Set()
@@ -73,12 +57,9 @@ function dress() {
   r.style.setProperty('--body', JSON.stringify(s.bodyFont))
   r.style.setProperty('--scale', s.textScale / 100)
   document.body.dataset.wall = s.wall
-  document.body.dataset.shape = s.boxShape
-  const [, ar, w, big] = SHAPES[s.boxShape] || SHAPES.tall
   const calm = !s.motion || matchMedia('(prefers-reduced-motion: reduce)').matches
-  document.body.classList.toggle('calm', calm); Scene.setCalm(calm)
-  r.style.setProperty('--ar', ar.split('/')[0] / ar.split('/')[1]); r.style.setProperty('--w', w + 'rem'); r.style.setProperty('--big', String(big))
-  r.style.setProperty('--gap', '1.9rem')
+  document.body.classList.toggle('calm', calm); document.body.classList.toggle('flat', !threeD)
+  Room.setCalm(calm); Room.sounds = s.sounds
 }
 
 // ---- pages -----------------------------------------------------------------
@@ -94,27 +75,31 @@ function visibleGames() {
     (!V.only || (V.only === 'fav' ? g.favorite : g.status === V.only))).sort(by[V.sort])
 }
 
+// The buttons that lie over the boxes in the room. Room says where each one goes.
 function rows() {
   const list = visibleGames()
   if (!S.games.length) {
-    return `<div class="empty"><h2>Your shelf is ready</h2><p>Drop a downloaded game here (.zip, .rar or .7z), or a folder that already has games in it. Each game gets its own box.</p><button class="red" data-act="addGames" data-key="add">Add games</button></div><div class="row"></div>`
+    return `<div class="empty glass"><h2>Your shelf is ready</h2><p>Drop a downloaded game here (.zip, .rar or .7z), or a folder that already has games in it. Each game gets its own box.</p><button class="red" data-act="addGames" data-key="add">Add games</button></div>`
   }
-  if (!list.length) return '<div class="empty"><h2>Nothing matches</h2><p>Try a different search or filter.</p></div>'
-  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
-  const w = (SHAPES[S.settings.boxShape] || SHAPES.tall)[2] * rem, gap = 1.9 * rem
-  const side = Math.min(3.5 * rem, Math.max(1.2 * rem, innerWidth * 0.04))
-  const room = innerWidth - 2 * side - 3.6 * rem - 14
-  const n = Math.max(1, Math.floor((room + gap) / (w + gap)))
-  let out = ''
-  for (let i = 0; i < list.length; i += n) {
-    out += `<div class="row">${list.slice(i, i + n).map(g => `<button class="slot ${g.missing ? 'gone' : ''}" data-act="open" data-id="${g.id}" data-key="g${g.id}" aria-label="${esc(g.title)}">${
-      g.running ? '<span class="tag">Playing now</span>' : g.missing ? '<span class="tag">Missing</span>' : g.favorite ? '<span class="tag fav">Favorite</span>' : ''}${cube(g)}<span class="plate">${esc(g.title)}</span></button>`).join('')}</div>`
-  }
-  // Empty boards below, so the wall never looks unfinished.
-  const [, ar, , ] = SHAPES[S.settings.boxShape] || SHAPES.tall
-  const high = w / (ar.split('/')[0] / ar.split('/')[1]) + 5.2 * rem
-  for (let i = Math.ceil(list.length / n); i * high < innerHeight - 15 * rem; i++) out += `<div class="row bare" style="height:${(high - 3.1 * rem).toFixed(0)}px"></div>`
-  return out
+  if (!list.length) return '<div class="empty glass"><h2>Nothing matches</h2><p>Try a different search or filter.</p></div>'
+  return list.map(g => `<button class="slot ${g.missing ? 'gone' : ''}" data-act="open" data-id="${g.id}" data-key="g${g.id}" aria-label="${esc(g.title)}">${
+    g.running ? '<span class="tag">Playing now</span>' : g.missing ? '<span class="tag">Missing</span>' : g.favorite ? '<span class="tag fav">Favorite</span>' : ''}${threeD ? '' : flatBox(g)}<span class="plate">${esc(g.title)}</span></button>`).join('')
+}
+function placeSlots(rects) {
+  for (const [id, x, y, w, h] of rects) { const e = slot(id); if (e) e.style.cssText = `transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px);width:${w.toFixed(1)}px;height:${h.toFixed(1)}px` }
+  const n = $('#cases'); if (n) n.innerHTML = Room.cases > 1 ? `<button data-act="caseLeft" ${Room.at ? '' : 'disabled'} tabindex="-1" aria-label="Previous bookcase">‹</button><span>Bookcase ${Room.at + 1} of ${Room.cases}</span><button data-act="caseRight" ${Room.at < Room.cases - 1 ? '' : 'disabled'} tabindex="-1" aria-label="Next bookcase">›</button>` : ''
+}
+const forRoom = g => ({ id: g.id, title: g.title, developer: g.developer, synopsis: g.synopsis, missing: g.missing, tone: tone(g), art: g.art && media(g.art), cover: g.cover && media(g.cover), shots: g.shots.slice(0, 3).map(p => media(p)) })
+let roomKey = ''
+function furnish() {
+  if (!threeD) return
+  const list = visibleGames().map(forRoom)
+  if (V.id && V.page !== 'shelf' && !list.some(g => g.id === V.id) && game()) list.push(forRoom(game()))
+  const key = JSON.stringify([list, S.settings.wall, S.settings.headingFont, S.settings.bodyFont, S.fonts])
+  if (key === roomKey) return
+  roomKey = key
+  const { headingFont: h, bodyFont: b, wall } = S.settings
+  Room.setGames(list, { wall, fonts: { head: `"${h}", Fredoka, sans-serif`, body: `"${b}", Figtree, sans-serif` }, onMove: placeSlots })
 }
 
 const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`
@@ -127,21 +112,18 @@ function shelfPage() {
     <button data-act="lookupAll" data-key="lk">Find info</button>
     <button data-act="addGames" data-key="add">Add games</button>` : ''}
     <button data-act="settings" data-key="set">Settings</button></div>
-    <div class="wall" data-scroll="wall">${rows()}</div></div>`
+    <div class="wall" data-scroll="wall">${rows()}</div><div id="cases"></div></div>`
 }
 
 const TABS = { about: 'About', saves: 'Saves', sprites: 'Other graphics', edit: 'Edit' }
 
-function stagePage(g) {
-  return `<div class="holder" style="${toneStyle(g)}">${cube(g, true)}</div><div class="shade"></div>
-  <div class="hands"><button data-act="flip" data-key="flip">Turn over</button><button data-act="straight" data-key="straight">Straighten</button></div>`
-}
+const stagePage = g => `${threeD ? '' : flatBox(g)}<div class="hands"><button data-act="flip" data-key="flip">Turn over</button><button data-act="straight" data-key="straight">Straighten</button></div>`
 function gamePage(g) {
-  return `<main class="paper" data-scroll="paper${V.tab}"><div class="crumb"><button data-act="back" data-key="back">Put it back</button><button data-act="favorite" data-key="fav">${g.favorite ? 'Remove favorite' : 'Favorite'}</button><button data-act="gameFolder" data-key="gf">Open folder</button></div>
+  return `<main class="paper" data-scroll="paper${V.tab}"><div class="crumb"><button data-act="back" data-key="back">Put it back</button><button data-act="favorite" data-key="fav" aria-pressed="${!!g.favorite}">Favorite</button><button data-act="gameFolder" data-key="gf">Folder</button></div>
     <h1>${esc(g.title)}</h1>
     <p class="sub">${[g.developer && `By ${esc(g.developer)}`, esc(g.status), `${time(g.playSeconds)}${g.playSeconds < 60 ? ' played' : ' of play'}`, g.lastPlayed ? `last played ${day(g.lastPlayed)}` : ''].filter(Boolean).join(', ')}</p>
     <div class="hero"><button class="play" data-act="play" data-key="play" ${g.running || g.missing ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
-    <button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button></div>
+    <button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button><button class="dexbtn" data-act="openLink" data-key="linkbtn" ${g.missing ? 'disabled' : ''}><i class="swap" aria-hidden="true">⇄</i>Trade</button></div>
     <div class="tabs" role="tablist">${Object.entries(TABS).map(([k, v]) => `<button role="tab" aria-selected="${V.tab === k}" data-act="tab" data-tab="${k}" data-key="t${k}">${v}</button>`).join('')}</div>
     ${{ about, saves: savesTab, sprites: spritesTab, edit }[V.tab](g)}</main>`
 }
@@ -177,7 +159,7 @@ function savesTab() {
     <div class="party">${n.party.map(p => `<div class="mon"><i>${p.icon ? `<img src="${media(p.icon)}" alt="">` : ''}</i><div><b>${esc(p.egg ? 'Egg' : p.name || monName(p))}</b><span>${[p.level && `Lv. ${p.level}`, p.name && !p.egg && monName(p), p.shiny && 'Shiny'].filter(Boolean).map(esc).join(', ')}</span></div></div>`).join('')}</div>
     <div class="bar" style="margin:0"><button data-act="saveEdit" data-i="${i}" data-key="se${i}">Edit</button><button data-act="saveBackup" data-i="${i}" data-key="sb${i}">Back up</button><button data-act="saveExport" data-i="${i}" data-key="sx${i}">Export</button><button data-act="saveDelete" data-i="${i}" data-key="sd${i}">Delete</button></div></div>`
   }).join('')
-  const kinds = { auto: 'Before playing', manual: 'By you', edited: 'Before an edit', replaced: 'Before a restore', deleted: 'Before deleting' }
+  const kinds = { auto: 'Before playing', manual: 'By you', edited: 'Before an edit', traded: 'Before a trade', replaced: 'Before a restore', deleted: 'Before deleting' }
   return `${d.dir ? cards || '<p class="sub">The save folder is empty.</p>' : '<p class="sub">No saves found yet. They show up after you save in the game, or you can point to the folder yourself.</p>'}
   <div class="bar">${d.dir ? '<button data-act="saveImport" data-key="si">Import a save</button><button data-act="saveDir" data-key="so">Open save folder</button>' : ''}<button data-act="saveDirPick" data-key="sp">Choose save folder</button></div>
   <h2>Backups</h2>${d.backups.length ? `<div class="lines">${d.backups.map((b, i) => `<div><span>${moment(b.when)}, ${esc(b.file)}<br><span class="sub">${kinds[b.kind] || ''}</span></span><button data-act="restore" data-i="${i}" data-key="r${i}">Restore</button><button data-act="dropBackup" data-i="${i}" data-key="d${i}">Delete</button></div>`).join('')}</div>` : '<p class="sub">None yet. A backup is made each time you press Play.</p>'}`
@@ -191,15 +173,18 @@ function dexState() {
   const has = (set, e) => set.has(e.key) || set.has(e.internal)
   return e => (has(owned, e) ? 2 : has(seen, e) ? 1 : 0)
 }
+const crop = p => (p.cell ? ` style="object-view-box:xywh(${p.cell.x}px ${p.cell.y}px ${p.cell.size}px ${p.cell.size}px)"` : '')
+const art = (p, more = 'loading="lazy"') => `<img ${more} src="${dexPic(p)}"${crop(p)} alt="">`
 const dexPic = p => (p.packed ? `shelf://packed/${V.id}/${encodeURIComponent(p.packed)}` : media(p.path, spriteVersion))
 function dexGrid(g) {
+  if (V.dexShow === 'fused') return fusedGrid()
   const st = dexState(), q = V.dexFind.trim().toLowerCase()
   const cards = dexData.entries.map((e, i) => {
     const s = st(e), open = g.spoilers || s > 0 || shown.has(e.key), name = open ? e.name : '???'
     if (V.dexShow && s !== Number(V.dexShow)) return ''
     if (q && !name.toLowerCase().includes(q) && String(e.num) !== q) return ''
     const p = e.pics[e.main]
-    return `<button class="mono ${open ? '' : 'hid'}" data-act="dexMon" data-i="${i}" data-key="x${i}" aria-current="${i === V.dexSel}" aria-label="No. ${e.num} ${esc(open ? name : 'not seen yet')}${s === 2 ? ', caught' : ''}"><span class="num">${String(e.num).padStart(3, '0')}</span>${s === 2 ? '<i class="ball"></i>' : ''}<span class="frame">${p ? `<img loading="lazy" src="${dexPic(p)}" alt="">` : '<em>?</em>'}</span><b>${esc(name)}</b></button>`
+    return `<button class="mono ${open ? '' : 'hid'}" data-act="dexMon" data-i="${i}" data-key="x${i}" aria-current="${i === V.dexSel}" aria-label="No. ${e.num} ${esc(open ? name : 'not seen yet')}${s === 2 ? ', caught' : ''}"><span class="num">${String(e.num).padStart(3, '0')}</span>${s === 2 ? '<i class="ball"></i>' : ''}<span class="frame">${p ? art(p) : '<em>?</em>'}</span><b>${esc(name)}</b></button>`
   }).join('')
   return cards || '<p class="sub">Nothing matches.</p>'
 }
@@ -211,21 +196,22 @@ const DEVICE = `<div class="device">
     <div class="outer"><i class="mark"></i></div></section></div>`
 
 function dexDetail(g) {
+  if (V.fuse) return fuseMaker(g)
   const e = dexData.entries[V.dexSel]
   if (!e) return '<div class="hint">Choose a Pokémon to see its sprites.</div>'
   const s = dexState()(e), big = e.pics[e.main]
   if (!s && !g.spoilers && !shown.has(e.key)) {
-    return `<h2>No. ${e.num}</h2><p>Not seen yet in this game.</p><div class="mystery">${big ? `<img src="${dexPic(big)}" alt="">` : '?'}</div><button data-act="reveal" data-key="reveal">Show it anyway</button>`
+    return `<h2>No. ${e.num}</h2><p>Not seen yet in this game.</p><div class="mystery">${big ? art(big, '') : '?'}</div><button data-act="reveal" data-key="reveal">Show it anyway</button>`
   }
   const packed = e.pics.some(p => p.packed)
   return `<h2>${esc(e.name)}</h2><p>No. ${e.num}. ${s === 2 ? 'Caught' : s ? 'Seen, not caught' : 'Not seen yet'}.</p>${packed ? '<p>This game keeps its sprites in a packed file, so they can be viewed but not replaced.</p>' : ''}
-  <div class="variants">${e.pics.map((p, i) => `<figure><div class="frame"><img loading="lazy" src="${dexPic(p)}" alt=""></div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed ? '' : `<button data-act="swap" data-i="${i}" data-key="sw${i}">Replace</button>${p.changed ? `<button data-act="unswap" data-i="${i}" data-key="us${i}">Put original back</button>` : ''}<button data-act="takeOut" data-i="${i}" data-key="to${i}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}`
+  <div class="variants">${e.pics.map((p, i) => `<figure><div class="frame">${art(p, 'loading="lazy" data-strip')}</div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed ? '' : `<button data-act="swap" data-i="${i}" data-key="sw${i}">Replace</button>${p.changed ? `<button data-act="unswap" data-i="${i}" data-key="us${i}">Put original back</button>` : ''}<button data-act="takeOut" data-i="${i}" data-key="to${i}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}`
 }
 
 function drawDex() {
   const g = game(), d = dexData
   if (!V.dex || !g || !$('#dexGrid')) return
-  setHTML($('#dexKeys'), `<button data-act="spoilers" data-key="spo" aria-pressed="${!!g.spoilers}">${g.spoilers ? 'Spoiler mode is on' : 'Spoiler mode is off'}</button><button data-act="closeDex" data-key="cdx">Close</button>`)
+  setHTML($('#dexKeys'), `${d?.fusion ? `<button data-act="fuseMode" data-key="fm" aria-pressed="${!!V.fuse}">${V.fuse ? 'Leave the fusion lab' : 'Fuse two Pokémon'}</button>` : ''}<button data-act="spoilers" data-key="spo" aria-pressed="${!!g.spoilers}">${g.spoilers ? 'Spoiler mode is on' : 'Spoiler mode is off'}</button><button data-act="closeDex" data-key="cdx">Close</button>`)
   if (!d) return
   if (!d.entries.length) {
     setHTML($('#dexGrid'), '<div class="hint">This game\'s Pokémon list could not be read. It may store its data in its own way.</div>')
@@ -235,14 +221,63 @@ function drawDex() {
   d.entries.forEach(e => n[st(e)]++)
   setHTML($('#dexTally'), `<b>${n[2]}</b> caught, <b>${n[1] + n[2]}</b> seen of ${d.entries.length}${d.saves.length ? '' : '. No readable save yet'}`)
   setHTML($('#dexDeck'), `<input id="dexFind" type="search" placeholder="Name or number" aria-label="Search the Pokédex" data-key="dexFind">
-  <select id="dexShow" aria-label="Show" data-key="dexShow">${opt('', 'Show all', V.dexShow)}${opt('2', 'Caught', V.dexShow)}${opt('1', 'Seen, not caught', V.dexShow)}${opt('0', 'Not seen', V.dexShow)}</select>
+  <select id="dexShow" aria-label="Show" data-key="dexShow">${opt('', 'Show all', V.dexShow)}${opt('2', 'Caught', V.dexShow)}${opt('1', 'Seen, not caught', V.dexShow)}${opt('0', 'Not seen', V.dexShow)}${d.fusion ? opt('fused', 'Fusions met', V.dexShow) : ''}</select>
   ${d.saves.length > 1 ? `<select id="dexSave" aria-label="Save" data-key="dexSave">${opt('', 'All saves', V.dexSave)}${d.saves.map(x => opt(x.file, `${x.name || 'Save'} (${x.file})`, V.dexSave)).join('')}</select>` : ''}`)
   if ($('#dexFind').value !== V.dexFind) $('#dexFind').value = V.dexFind
   setHTML($('#dexGrid'), dexGrid(g))
-  setHTML($('#dexInfo'), dexDetail(g))
+  if (setHTML($('#dexInfo'), dexDetail(g))) mixNow()
+}
+
+// ---- the fusion lab (Infinite Fusion only) -----------------------------------------
+
+let fusedList = null, fusing = 0
+const fusedSets = () => { const use = dexData.saves.filter(s => !V.dexSave || s.file === V.dexSave); return { seen: new Set(use.flatMap(s => s.fusedSeen || [])), owned: new Set(use.flatMap(s => s.fusedOwned || [])) } }
+function fusedGrid() {
+  const { seen, owned } = fusedSets(), keys = [...new Set([...owned, ...seen])], mark = keys.join()
+  if (!keys.length) return '<p class="sub hint">No fusions yet in this save. Any that you see or catch show up here.</p>'
+  if (fusedList?.mark !== mark) {
+    fusedList = { mark, all: null }
+    call('fusions', V.id, keys).then(all => { fusedList = { mark, all }; drawDex() }, () => {})
+  }
+  const q = V.dexFind.trim().toLowerCase()
+  if (!fusedList.all) return '<p class="sub hint">Reading fusions</p>'
+  return fusedList.all.filter(f => !q || f.name.toLowerCase().includes(q)).map(f => `<button class="mono" data-act="fusePick" data-head="${f.head}" data-body="${f.body}" data-key="${f.key}">${owned.has(f.key) ? '<i class="ball"></i>' : ''}<span class="frame">${f.pic ? art(f.pic) : '<em>?</em>'}</span><b>${esc(f.name)}</b></button>`).join('') || '<p class="sub">Nothing matches.</p>'
+}
+const byNum = n => dexData.entries.find(e => e.num === n)
+const knownMon = e => game().spoilers || shown.has(e.key) || dexState()(e) > 0
+function fuseMaker(g) {
+  const F = V.fuse, R = F.result, half = (k, label) => { const e = F[k] && byNum(F[k]); return `<button class="half-pick ${e && !knownMon(e) ? 'hid' : ''}" data-act="fuseSlot" data-slot="${k}" data-key="fs${k}" aria-pressed="${F.slot === k}"><span class="frame">${e?.pics[e.main] ? art(e.pics[e.main], '') : '<em>+</em>'}</span><b>${e ? esc(knownMon(e) ? e.name : '???') : `Choose the ${label}`}</b><small>${label === 'head' ? 'Head' : 'Body'}</small></button>` }
+  const STAT = { HP: 'HP', ATTACK: 'Attack', DEFENSE: 'Defense', SPECIAL_ATTACK: 'Sp. Atk', SPECIAL_DEFENSE: 'Sp. Def', SPEED: 'Speed' }
+  const met = R && fusedSets(), open = R && (g.spoilers || met.seen.has(R.key) || met.owned.has(R.key) || shown.has(R.key) || [byNum(R.head), byNum(R.body)].every(knownMon))
+  const total = R?.base && Object.values(R.base).reduce((a, b) => a + b, 0)
+  return `<div class="lab"><h2>Fusion lab</h2><p>Pick two Pokémon from the list. The head gives the face, and the body gives the shape.</p>
+  <div class="pair">${half('head', 'head')}<button data-act="fuseSwap" data-key="fsw" aria-label="Swap head and body" ${F.head && F.body ? '' : 'disabled'}>⇄</button>${half('body', 'body')}</div>
+  ${R ? `<div class="mix" data-run="${F.run}"><i class="from">${byNum(R.head)?.pics[0] ? art(byNum(R.head).pics[byNum(R.head).main], '') : ''}</i><i class="from to">${byNum(R.body)?.pics[0] ? art(byNum(R.body).pics[byNum(R.body).main], '') : ''}</i><i class="flash"></i><i class="born ${open ? '' : 'hid'}">${R.pics[F.pic || 0] ? art(R.pics[F.pic || 0], '') : '<em>?</em>'}</i></div>
+  <div class="about"><h2>${open ? esc(R.name) : '???'}</h2><p>${met.owned.has(R.key) ? 'Caught in this game' : met.seen.has(R.key) ? 'Seen, not caught' : 'Not met yet'}. Fusion ${R.head}.${R.body}</p>
+  ${open ? `<p class="types">${R.types.map(t => `<span data-type="${esc(t)}">${esc(nice(t))}</span>`).join('')}</p>
+  ${R.base ? `<div class="stats">${Object.entries(STAT).map(([k, l]) => `<span>${l}</span><meter min="0" max="180" value="${R.base[k]}"></meter><b>${R.base[k]}</b>`).join('')}<span>Total</span><i></i><b>${total}</b></div>` : ''}
+  ${R.abilities.length ? `<p>Possible abilities: ${R.abilities.map(a => esc(nice(a))).join(', ')}</p>` : ''}
+  <div class="variants">${R.pics.map((p, i) => `<figure><div class="frame">${art(p)}</div><figcaption>${esc(p.label)}</figcaption>${i === (F.pic || 0) ? '' : `<button data-act="fuseShow" data-i="${i}" data-key="fv${i}">Show</button>`}<button data-act="fuseOut" data-i="${i}" data-key="fo${i}">Export</button>${p.kind === 'local' ? `<button data-act="fuseDrop" data-i="${i}" data-key="fd${i}">Remove</button>` : ''}</figure>`).join('')}</div>
+  ${R.pics.length ? '' : '<p>The game has not downloaded a picture for this fusion yet.</p>'}${R.missing ? `<p>${plural(R.missing, 'more drawing')} of this fusion will appear once the game downloads ${R.missing > 1 ? 'them' : 'it'}.</p>` : ''}
+  <button data-act="fuseDraw" data-key="fdr">Use my own picture</button>` : '<button data-act="fuseReveal" data-key="frv">Show it anyway</button>'}</div>` : ''}</div>`
+}
+function mixNow() { // plays the merge once for each new pair
+  const m = $('.mix')
+  if (!m || fusing === Number(m.dataset.run) || Room.isCalm()) return
+  fusing = Number(m.dataset.run); m.classList.add('go')
+}
+async function fuseNow() {
+  const F = V.fuse
+  if (!F?.head || !F.body) return drawDex()
+  drawDex()
+  const r = await call('fuse', V.id, F.head, F.body)
+  if (V.fuse !== F || F.head !== r.head || F.body !== r.body) return
+  Object.assign(F, { result: r, pic: 0, run: (F.run || fusing) + 1 }); drawDex(); $('#dexInfo').scrollTop = 0
 }
 
 const pause = ms => new Promise(r => setTimeout(r, ms))
+// The room holds still behind a full-screen device, so the graphics card can rest.
+const restRoom = () => { if (threeD) Room.pause(true) }
 async function openDex() {
   if (V.dex) return
   V.dex = true
@@ -252,7 +287,7 @@ async function openDex() {
   dexEl.innerHTML = DEVICE; parts.clear()
   dexEl.hidden = false; dexEl.dataset.phase = 'off'
   render()
-  if (Scene.isCalm()) { await loading.catch(() => {}); dexEl.dataset.phase = 'on'; drawDex() } else {
+  if (Room.isCalm()) { await loading.catch(() => {}); dexEl.dataset.phase = 'on'; drawDex() } else {
     let skip = false
     const hurry = () => { skip = true }
     dexEl.addEventListener('pointerdown', hurry, { once: true })
@@ -271,12 +306,13 @@ async function openDex() {
     await step('boot', 650)
     if (V.dex) dexEl.dataset.phase = 'on'
   }
+  if (V.dex) restRoom()
   (app.querySelector('#dexGrid .mono') || $('#dexKeys button:last-child'))?.focus({ preventScroll: true })
 }
 async function closeDex() {
   if (!V.dex) return
-  V.dex = false
-  if (!Scene.isCalm()) { dexEl.dataset.phase = 'shut'; await pause(420); dexEl.dataset.phase = 'off'; await pause(480) }
+  V.dex = false; V.fuse = null; Room.pause(false)
+  if (!Room.isCalm()) { dexEl.dataset.phase = 'shut'; await pause(420); dexEl.dataset.phase = 'off'; await pause(480) }
   if (V.dex) return
   dexEl.hidden = true; dexEl.innerHTML = ''; render()
   $('.dexbtn')?.focus({ preventScroll: true })
@@ -308,10 +344,11 @@ function settingsPage() {
   <div class="sample"><h3>Pokémon Harbor Light</h3><p>A quiet town, a missing lighthouse keeper, and 120 Pokémon to find.</p></div>
   <div class="bar"><button data-act="importFont" data-key="if">Add a font file</button>${systemFonts ? '' : '<button data-act="localFonts" data-key="lf">Show fonts on this computer</button>'}<button data-act="resetFonts" data-key="rf">Reset fonts</button></div>
   ${S.fonts.length ? `<div class="lines">${S.fonts.map((f, i) => `<div><span>${esc(f.name)}</span><button data-act="removeFont" data-i="${i}" data-key="xf${i}">Remove</button></div>`).join('')}</div>` : ''}
-  <h2>Shelf</h2><div class="walls">${Object.entries(WALLS).map(([k, v]) => `<button data-wall="${k}" data-act="wall" data-key="w${k}" aria-pressed="${s.wall === k}" aria-label="${v}"><span style="background:#fff;color:#17302f;border-radius:.3rem;padding:0 .5rem;margin-bottom:2rem">${v}</span></button>`).join('')}</div>
-  <label style="margin-top:1.1rem">Box shape<select data-set="boxShape" id="set-boxShape" data-key="boxShape">${Object.entries(SHAPES).map(([k, v]) => opt(k, v[0], s.boxShape)).join('')}</select></label>
-  ${check('motion', '3D animations')}
-  <h2>Playing</h2><label>When a game starts<select data-set="onLaunch" id="set-onLaunch" data-key="onLaunch">${opt('minimize', 'Minimize the shelf, and bring it back after', s.onLaunch)}${opt('stay', 'Leave the shelf open', s.onLaunch)}</select></label>
+  <h2>Room</h2><div class="walls">${Object.entries(WALLS).map(([k, v]) => `<button data-wall="${k}" data-act="wall" data-key="w${k}" aria-pressed="${s.wall === k}" aria-label="${v}"><span>${v}</span></button>`).join('')}</div>
+  <label style="margin-top:1.1rem">Graphics<select data-set="graphics" id="set-graphics" data-key="graphics">${opt('high', 'Full', s.graphics)}${opt('light', 'Lighter, for slower computers', s.graphics)}</select></label>
+  ${check('motion', 'Animations')}${check('sounds', 'Sounds')}
+  <h2>Playing</h2><label>Games play<select data-set="playIn" id="set-playIn" data-key="playIn">${opt('handheld', 'Inside the handheld', s.playIn)}${opt('window', 'In their own window', s.playIn)}</select></label>
+  <label>When a game starts in its own window<select data-set="onLaunch" id="set-onLaunch" data-key="onLaunch">${opt('minimize', 'Minimize the shelf, and bring it back after', s.onLaunch)}${opt('stay', 'Leave the shelf open', s.onLaunch)}</select></label>
   ${check('backupBeforePlay', 'Back up saves before every session (keeps the last 10 for each save)')}
   ${check('startFullscreen', 'Open in full screen')}${check('onlineLookup', 'Allow automatic lookups on Eevee Expo')}
   <h2>Library folder</h2><p class="sub">Archives are unpacked here, and games you move go here.</p><p style="margin-top:.5rem"><code>${esc(S.installDir)}</code></p><div class="bar"><button data-act="pickInstallDir" data-key="pid">Change</button><button data-act="openInstallDir" data-key="oid">Open it</button></div>
@@ -319,7 +356,7 @@ function settingsPage() {
   <div class="bar"><button data-act="addFolder" data-key="add">Add a folder</button>${S.folders.length ? '<button data-act="rescan" data-key="rs">Check for new games</button>' : ''}</div>
   <h2>Add to Steam</h2><ol><li>In Steam, open the Games menu and choose "Add a Non-Steam Game to My Library".</li><li>Tick Fangame Shelf in the list, or press Browse and pick the file below.</li><li>Press "Add Selected Programs".</li></ol>
   <p><code>${esc(S.exe)}</code></p><div class="bar"><button data-act="copyExe" data-key="ce">Copy the path</button><button data-act="showExe" data-key="sh">Show the file</button></div>
-  <h2>Controller and keyboard</h2><p class="sub">Move with the stick, D-pad or arrow keys. A or Enter opens, B or Escape goes back, Start plays the open game. Drag the box or use the right stick to turn it, and scroll to zoom. F11 toggles full screen.</p></div></main>`
+  <h2>Controller and keyboard</h2><p class="sub">Move with the stick, D-pad or arrow keys. A or Enter opens, B or Escape goes back, Start plays the open game. Drag the box or use the right stick to turn it, and scroll to zoom. On the shelf, scrolling moves to the next bookcase. F11 toggles full screen.</p></div></main>`
 }
 
 const scrolls = {}
@@ -346,14 +383,12 @@ function render() {
   if (V.page === 'game' && !game()) { V.page = 'shelf'; V.dex = false; dexEl.hidden = true }
   const g = V.page === 'game' ? game() : null
   setHTML(shelfEl, shelfPage())
-  shelfEl.querySelectorAll('.slot.out').forEach(e => e.classList.remove('out'))
-  if (g) slot(g.id)?.classList.add('out')
-  if (setHTML(stage, g ? stagePage(g) : '')) Scene.hold(stage.querySelector('.cube'), stage.dataset.id !== V.id)
-  stage.dataset.id = g ? V.id : ''
-  if (V.page !== 'shelf') setHTML(panel, g ? gamePage(g) : settingsPage())
+  furnish(); if (threeD) placeSlots(Room.rects())
+  setHTML(stage, g ? stagePage(g) : '')
+  if (V.page === 'game' || V.page === 'settings') setHTML(panel, g ? gamePage(g) : settingsPage())
   app.dataset.page = V.page
-  shelfEl.inert = V.page !== 'shelf'; panel.inert = V.page === 'shelf' || V.dex; stage.inert = V.page !== 'game' || V.dex
-  drawDex()
+  shelfEl.inert = V.page !== 'shelf'; panel.inert = !['game', 'settings'].includes(V.page) || V.dex || V.link; stage.inert = V.page !== 'game' || V.dex || V.link
+  drawDex(); drawLink()
 }
 
 // Do not wipe a half-written form when something changes in the background.
@@ -499,20 +534,19 @@ async function addFolder(dir) {
 const backup = i => saveData.backups[i]
 const act = {
   addFolder: () => addFolder(),
-  settings: () => { scrolls.settings = 0; go('settings') },
+  settings: () => { scrolls.settings = 0; go('settings'); Room.haze(0.8) },
   async back() {
     const id = V.id, was = V.page
-    if (was === 'game') {
-      app.dataset.page = 'leaving'
-      slot(id)?.scrollIntoView({ block: 'nearest' })
-      await Scene.fly(slot(id)?.querySelector('.cube').getBoundingClientRect(), false)
-    }
+    if (was === 'game') { app.dataset.page = 'leaving'; if (threeD) await Room.putBack() } else Room.haze(0)
     go('shelf')
     ;(was === 'game' ? slot(id) : app.querySelector('[data-key=set]'))?.focus({ preventScroll: true })
   },
-  open: d => { dexData = saveData = folderData = spriteData = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '', dex: false, dexSel: null }); shown.clear(); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0; 
-    const from = slot(d.id)?.querySelector('.cube').getBoundingClientRect()
-    go('game', { id: d.id, tab: 'about' }); app.querySelector('.play')?.focus({ preventScroll: true }); return Scene.fly(from, true) },
+  async open(d) {
+    dexData = saveData = folderData = spriteData = fusedList = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '', dex: false, dexSel: null, fuse: null, link: false }); shown.clear(); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0
+    go('game', { id: d.id, tab: 'about' }); app.querySelector('.play')?.focus({ preventScroll: true })
+    if (threeD) { share(); await Room.take(d.id) }
+  },
+  caseLeft: () => { Room.goCase(Room.at - 1) }, caseRight: () => { Room.goCase(Room.at + 1) },
   async tab(d) {
     dirty = false; V.tab = d.tab; render()
     if (d.tab === 'saves') await loadSaves()
@@ -521,17 +555,34 @@ const act = {
       if (folderData.length) await loadFolder((folderData.find(f => /^(Trainers|Characters)$/i.test(f.dir)) || folderData[0]).dir); else refresh()
     }
   },
-  play: () => call('launch', V.id),
-  addGames, openDex, closeDex, flip: Scene.flip, straight: Scene.reset,
-  dexMon(d) { V.dexSel = Number(d.i); drawDex(); $('#dexInfo').scrollTop = 0; if (padding) ($('#dexInfo button') || document.activeElement).focus() },
+  play: () => (threeD && S.settings.playIn === 'handheld' ? playInside() : call('launch', V.id)),
+  viewClose() { V.view = V.view === 'far' ? 'close' : 'far'; return seatAgain() }, takeCart,
+  addGames, openDex, closeDex, openLink, closeLink, flip: () => Room.flip(), straight: () => Room.straight(),
+  linkMon: d => pickLink(d), linkGo: () => doTrade(), linkAgain: () => linkAgain(),
+  fuseMode() { V.fuse = V.fuse ? null : { slot: 'head' }; if (V.fuse && V.dexSel != null && byNum(dexData.entries[V.dexSel].num)?.num <= dexData.fusion.max) Object.assign(V.fuse, { head: dexData.entries[V.dexSel].num, slot: 'body' }); drawDex() },
+  fuseSlot(d) { V.fuse.slot = d.slot; drawDex() },
+  fuseSwap() { const F = V.fuse; [F.head, F.body] = [F.body, F.head]; return fuseNow() },
+  fusePick(d) { V.fuse = { slot: 'head', head: Number(d.head), body: Number(d.body), run: fusing }; return fuseNow() },
+  fuseShow(d) { V.fuse.pic = Number(d.i); drawDex(); $('#dexInfo').scrollTop = 0 },
+  fuseReveal() { shown.add(V.fuse.result.key); drawDex() },
+  async fuseOut(d) { const R = V.fuse.result, p = R.pics[d.i]; if (await call('exportSprite', V.id, p.rel, p.cell, `${R.name} ${p.label}`)) toast('Exported') },
+  async fuseDraw() { const out = await call('drawFusion', V.id, V.fuse.result.head, V.fuse.result.body); if (out) { spriteVersion++; toast(out.sameSize ? 'Added. The game uses your picture for this fusion' : 'Added. Pictures that are 96 or 288 pixels square look best', !out.sameSize); await fuseNow() } },
+  async fuseDrop(d) { await call('removeFusionDrawing', V.id, V.fuse.result.pics[d.i].rel); toast('Removed. It is in the Recycle Bin'); await fuseNow() },
+  dexMon(d) {
+    if (V.fuse) {
+      const F = V.fuse, e = dexData.entries[d.i]
+      if (e.num > dexData.fusion.max) return toast('Triple fusions can\'t be fused again', true)
+      F[F.slot] = e.num; F.slot = F.slot === 'head' ? 'body' : 'head'; return fuseNow()
+    }
+    V.dexSel = Number(d.i); drawDex(); $('#dexInfo').scrollTop = 0; if (padding) ($('#dexInfo button') || document.activeElement).focus() },
   reveal() { shown.add(dexData.entries[V.dexSel].key); drawDex() },
-  async swap(d) { const out = await call('replaceSprite', V.id, pic(d.i).rel); if (out) { tellSwap(out); await afterSwap() } },
+  async swap(d) { const out = await call('replaceSprite', V.id, pic(d.i).rel, null, pic(d.i).cell); if (out) { tellSwap(out); await afterSwap() } },
   async unswap(d) { await call('restoreSprite', V.id, pic(d.i).rel); toast('Original restored'); await afterSwap() },
-  async takeOut(d) { if (await call('exportSprite', V.id, pic(d.i).rel)) toast('Exported') },
+  async takeOut(d) { if (await call('exportSprite', V.id, pic(d.i).rel, pic(d.i).cell, `${dexData.entries[V.dexSel].name} ${pic(d.i).label}`)) toast('Exported') },
   spoilers: () => call('updateGame', V.id, { spoilers: !game().spoilers }),
   async moveIn() { const k = await call('moveGame', V.id); toast(k ? `Copied, but the old folder could not be removed: ${k}` : 'Moved to your library', !!k) },
   pickInstallDir: () => call('pickInstallDir'), openInstallDir: () => call('openInstallDir'),
-  async capture() { await call('launch', V.id, true); toast('Let the game reach its title screen. Pictures are taken over the first 30 seconds.') },
+  async capture() { if (threeD && S.settings.playIn === 'handheld') return playInside(true); await call('launch', V.id, true); toast('Let the game reach its title screen. Pictures are taken over the first 30 seconds.') },
   favorite: () => call('updateGame', V.id, { favorite: !game().favorite }),
   gameFolder: () => call('openGameFolder', V.id),
   source: () => call('openSource', V.id),
@@ -580,14 +631,16 @@ app.addEventListener('click', async e => {
   try { await act[b.dataset.act]({ ...b.dataset }) } catch (err) { console.warn(err.message) } finally { busy.delete(b.dataset.act) }
 })
 app.addEventListener('input', e => {
-  if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows(); parts.delete('shelf') }
+  if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows(); parts.delete('shelf'); furnish(); if (threeD) placeSlots(Room.rects()) }
   if (e.target.id === 'dexFind') { V.dexFind = e.target.value; setHTML($('#dexGrid'), dexGrid(game())) }
   if (e.target.id === 'find') { V.find = e.target.value; V.limit = 120; render() }
   if (e.target.closest('#editForm')) dirty = true
 })
 app.addEventListener('change', e => {
   const t = e.target
+  if (t.dataset.link) return changeLink(t)
   if (['sort', 'only', 'dexShow', 'dexSave'].includes(t.id)) { V[t.id] = t.value; render() }
+  if (t.dataset.set === 'graphics') toast('The new graphics setting is used the next time the shelf opens')
   if (t.dataset.set) call('settings', { [t.dataset.set]: t.type === 'checkbox' ? t.checked : t.dataset.set === 'textScale' ? Number(t.value) : t.value }).catch(() => {})
 })
 app.addEventListener('submit', async e => {
@@ -603,10 +656,10 @@ addEventListener('drop', e => {
   e.preventDefault()
   document.body.classList.remove('drop')
   const paths = [...e.dataTransfer.files].map(shelf.pathOf).filter(Boolean)
-  if (paths.length && !dlg.open) { if (V.dex) return; if (V.page !== 'shelf') go('shelf'); takeIn(paths).catch(() => {}) }
+  if (paths.length && !dlg.open) { if (V.dex || V.link || V.page === 'playing') return; if (V.page !== 'shelf') { Room.drop(); Room.relax(); go('shelf') }; takeIn(paths).catch(() => {}) }
 })
 let sizing
-addEventListener('resize', () => { clearTimeout(sizing); sizing = setTimeout(() => { if (V.page === 'shelf') render() }, 80) })
+addEventListener('resize', () => { clearTimeout(sizing); sizing = setTimeout(() => { if (V.page === 'playing') seatAgain(false); else share() }, 80) })
 
 // ---- arrows and controller -----------------------------------------------------
 function move(dx, dy) {
@@ -629,7 +682,7 @@ function move(dx, dy) {
   }
   best?.focus(); best?.scrollIntoView({ block: 'nearest' })
 }
-function back() { if (dlg.open) dlg.close(''); else if (V.dex) closeDex(); else if (V.page !== 'shelf' && !busy.has('back')) { busy.add('back'); act.back().finally(() => busy.delete('back')) } }
+function back() { if (dlg.open) dlg.close(''); else if (V.dex) closeDex(); else if (V.link) closeLink(); else if (V.page === 'playing') takeCart(); else if (V.page !== 'shelf' && !busy.has('back')) { busy.add('back'); act.back().finally(() => busy.delete('back')) } }
 addEventListener('keydown', e => {
   if (e.key === 'F11') { e.preventDefault(); call('fullscreen'); return }
   const t = document.activeElement
@@ -653,26 +706,118 @@ function pad(now) {
   }
   const [x, y, rx = 0, ry = 0] = g.axes
   if (g.buttons.some(q => q.pressed)) padding = true
-  if (V.page === 'game' && !V.dex && Math.hypot(rx, ry) > 0.2) Scene.spin(rx * 4, -ry * 3)
+  if (V.page === 'game' && !V.dex && !V.link && Math.hypot(rx, ry) > 0.2) Room.spin(rx * 0.07, ry * 0.05)
   hit('l', b(14) || x < -0.6, () => move(-1, 0), true); hit('r', b(15) || x > 0.6, () => move(1, 0), true)
   hit('u', b(12) || y < -0.6, () => move(0, -1), true); hit('d', b(13) || y > 0.6, () => move(0, 1), true)
   hit('a', b(0), () => { const t = document.activeElement; if (t.tagName === 'SELECT') { t.selectedIndex = (t.selectedIndex + 1) % t.options.length; t.dispatchEvent(new Event('change', { bubbles: true })) } else t.click() })
   hit('b', b(1), back)
-  hit('s', b(9), () => { if (V.page === 'game' && !V.dex && !dlg.open) $('.play')?.click() })
+  hit('s', b(9), () => { if (V.page === 'game' && !V.dex && !V.link && !dlg.open) $('.play')?.click() })
 }
 requestAnimationFrame(pad)
 
-// The shelf shifts a little with the pointer, like leaning to look at it.
-let lean = 0
-shelfEl.addEventListener('pointermove', e => {
-  if (lean || Scene.isCalm()) return
-  lean = requestAnimationFrame(() => { lean = 0; shelfEl.style.setProperty('--lean', `${((e.clientX / innerWidth - 0.5) * 30).toFixed(1)}%`) })
+// Your head moves a little with the pointer, and the box can be turned by hand.
+const share = () => Room.settle(V.page === 'game' ? panel.offsetWidth / innerWidth : 0)
+addEventListener('pointermove', e => { if (V.page !== 'playing') Room.leanTo(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight * 2 - 1)) })
+shelfEl.addEventListener('pointerover', e => Room.focus(e.target.closest('.slot')?.dataset.id || null))
+shelfEl.addEventListener('focusin', e => { if (e.target.matches('.slot')) Room.focus(e.target.dataset.id, true) })
+shelfEl.addEventListener('focusout', () => Room.focus(null))
+let rolled = 0
+shelfEl.addEventListener('wheel', e => { if (V.page === 'shelf' && e.timeStamp - rolled > 420 && Room.goCase(Room.at + Math.sign(e.deltaY || e.deltaX))) rolled = e.timeStamp }, { passive: true })
+let grab = null
+stage.addEventListener('pointerdown', e => { if (e.button || e.target.closest('button')) return; stage.setPointerCapture(e.pointerId); grab = { x: e.clientX, y: e.clientY, t: e.timeStamp, far: 0, vx: 0, vy: 0 }; Room.hold(true); stage.classList.add('held') })
+stage.addEventListener('pointermove', e => {
+  if (!grab) return
+  const dx = (e.clientX - grab.x) * 0.0078, dy = (e.clientY - grab.y) * 0.006, dt = Math.max(8, e.timeStamp - grab.t)
+  Room.spin(dx, dy); Object.assign(grab, { x: e.clientX, y: e.clientY, t: e.timeStamp, far: grab.far + Math.abs(dx) + Math.abs(dy), vx: dx * 16.7 / dt, vy: dy * 16.7 / dt })
 })
-Scene.bind(stage)
+const letGo = e => { if (!grab) return; Room.hold(false); if (grab.far < 0.04 && e.type === 'pointerup') Room.flip(); else if (!Room.isCalm() && e.timeStamp - grab.t < 80) Room.throw(grab.vx, grab.vy); grab = null; stage.classList.remove('held') }
+stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercancel', letGo)
+stage.addEventListener('wheel', e => Room.zoom(e.deltaY < 0 ? 1.08 : 1 / 1.08), { passive: true })
+
+// Sprite strips (one frame after another, as EBDX uses) play as an animation.
+app.addEventListener('load', e => {
+  const i = e.target
+  if (i.tagName !== 'IMG' || !('strip' in i.dataset)) return
+  const n = Math.round(i.naturalWidth / i.naturalHeight)
+  if (n > 2 && Math.abs(i.naturalWidth - n * i.naturalHeight) < 2) { i.style.setProperty('--n', n); i.style.setProperty('--t', `${Math.min(6, n * 0.06)}s`); i.classList.add('strip') }
+}, true)
+
+// ---- playing inside the handheld ----------------------------------------------------
+
+let seat = null
+async function playInside(capture) {
+  const id = V.id
+  if (seat) return
+  const mine = seat = { id, state: 'opening' }
+  V.view = 'far'; go('playing')
+  const hurry = () => Room.hurry()
+  playEl.addEventListener('pointerdown', hurry)
+  let started = false
+  try {
+    await Room.play(async () => { const r = await call('launch', id, !!capture, true); started = true; mine.inside = r.inside })
+    if (seat !== mine) return
+    mine.ready = true
+    if (!mine.inside && !mine.gone) mine.found ||= { kind: 'none' }
+    if (mine.gone) await cartOut(); else if (mine.found) await sit(); else drawSeat()
+  } catch (e) { if (!started) await cartOut(); console.warn(e.message) } finally { playEl.removeEventListener('pointerdown', hurry) }
+}
+async function sit() { // the game has a window, so put it on the screen
+  const f = seat.found
+  if (f.kind === 'window') {
+    Room.screen('wait', '')
+    const r = await Room.setView(V.view, f.fixed)
+    if (!seat) return
+    await call('seatPlace', seat.id, r); seat.state = 'on'; Room.pause(true)
+  } else {
+    seat.state = 'own'; Room.pause(false)
+    Room.screen('wait', f.kind === 'full' ? 'Playing in full screen' : 'Playing in its own window')
+    setTimeout(() => { if (seat?.state === 'own') Room.pause(true) }, 300)
+  }
+  drawSeat()
+}
+async function seatAgain(slow = true) {
+  if (!seat?.ready || !Room.device) return
+  Room.pause(false); drawSeat()
+  const r = await Room.setView(V.view, seat.found?.fixed, slow)
+  if (seat?.state === 'on') { await call('seatPlace', seat.id, r); Room.pause(true); drawSeat() }
+}
+function drawSeat() {
+  const on = seat?.state === 'on', own = seat?.state === 'own'
+  // The game covers its screen completely, so the buttons stay in the space beside it.
+  const r = on && Room.screenRect(), gap = r ? innerWidth - r.x - r.w : 999
+  setHTML(playEl, seat?.ready ? `<div class="keys glass" ${on && r.y < 90 && gap < 420 ? `style="flex-direction:column;top:auto;bottom:1rem;right:.5rem;width:${Math.max(84, gap - 16)}px;font-size:.9rem"` : ''}>${on && !seat.found.fixed ? `<button data-act="viewClose" data-key="vc">${V.view === 'far' ? 'Bigger screen' : 'Whole handheld'}</button>` : ''}<button data-act="takeCart" data-key="tc">${own ? 'Back to the shelf' : 'Take the cartridge out'}</button></div>` : '')
+}
+async function takeCart() {
+  if (!seat?.ready) return
+  const id = seat.id
+  if (seat.state === 'own' || !game()?.running) { await call('seatLeave', id); return cartOut() }
+  await call('seatFocus', id, true)
+  if (await ask('Take the cartridge out?', 'This closes the game. Anything you have not saved in it is lost.', 'Close the game')) {
+    await call('seatClose', id)
+    setTimeout(async () => { if (seat?.id !== id) return; seat.state = 'own'; await call('seatLeave', id); toast('The game is asking you something in its own window'); cartOut() }, 9000)
+  } else if (seat) await call('seatFocus', id)
+}
+async function cartOut() {
+  if (!seat || seat.leaving) return
+  seat.leaving = true; setHTML(playEl, '')
+  if (dlg.open) dlg.close('')
+  Room.pause(false)
+  await Room.eject()
+  seat = null; go('game'); await share(); app.querySelector('.play')?.focus({ preventScroll: true })
+}
 
 shelf.on(m => {
+  if (seat && m.id === seat.id) {
+    if (m.type === 'seat') { seat.found = m; if (seat.ready && !seat.leaving) sit() }
+    if (m.type === 'closed') { seat.gone = true; if (seat.ready) cartOut() }
+  }
   if (m.type === 'state') { S = m.state; refresh() }
   if (m.type === 'progress') { const p = $('#progress'); p.hidden = !m.text; p.textContent = m.text || ''
     if (m.cancel) { const b = document.createElement('button'); b.textContent = 'Cancel'; b.onclick = () => call('cancelUnpack'); p.append(b) } }
 })
-call('state').then(s => { S = s; render() })
+call('state').then(async s => {
+  S = s
+  threeD = Room.init($('#room canvas'), { quality: s.settings.graphics, onLost: () => location.reload() })
+  await Promise.all([document.fonts.load('600 20px Fredoka'), document.fonts.load('400 20px Figtree')]).catch(() => {})
+  render(); if (threeD) Room.enter()
+})

@@ -58,6 +58,20 @@ async function replace(game, rel, from, originals) {
   return { old, now, sameSize: !old || !now || (old.w === now.w && old.h === now.h) }
 }
 
+// Adds a picture the game did not have before, such as a player's own fusion.
+async function add(game, rel, data) {
+  const target = resolve(game, rel)
+  if (await exists(target)) throw new Error('There is already a picture there')
+  await fs.mkdir(path.dirname(target), { recursive: true })
+  await fs.writeFile(target, data)
+}
+// Writes a changed sheet, keeping the first original.
+async function put(game, rel, data, originals) {
+  const target = resolve(game, rel), keep = path.join(originals, rel)
+  if (!(await exists(keep))) { await fs.mkdir(path.dirname(keep), { recursive: true }); await fs.copyFile(target, keep) }
+  await fs.writeFile(target, data)
+}
+
 async function restore(game, rel, originals) {
   const target = resolve(game, rel)
   const keep = path.join(originals, rel)
@@ -80,4 +94,4 @@ async function icon(game, species, form = 0) {
   return null
 }
 
-module.exports = { folders, list, replace, restore, resolve, icon }
+module.exports = { folders, list, replace, add, put, restore, resolve, icon }

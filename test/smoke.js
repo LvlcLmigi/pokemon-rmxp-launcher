@@ -11,22 +11,44 @@ const out = path.resolve('smoke'), work = path.join(out, 'work')
 fs.rmSync(out, { recursive: true, force: true })
 fs.mkdirSync(work, { recursive: true })
 execFileSync('ruby', [path.join(__dirname, 'make-games.rb'), work])
-const moss = path.join(work, 'games/Moss Hollow')
-fs.rmSync(path.join(moss, 'Game.exe'))
-execFileSync(path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'), ['/nologo', '/target:winexe', `/out:${path.join(moss, 'Game.exe')}`, path.join(__dirname, 'Game.cs')], { stdio: 'inherit' })
-fs.copyFileSync(path.join(work, 'appdata/Pokémon Harbor Light/Game.rxdata'), path.join(moss, 'seed.dat'))
+const moss = path.join(work, 'games/Moss Hollow'), harbor = path.join(work, 'games/Harbor Light')
+const compile = (dir, title, ...more) => {
+  fs.rmSync(path.join(dir, 'Game.exe'))
+  execFileSync(path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'), ['/nologo', '/target:winexe', ...more, `/out:${path.join(dir, 'Game.exe')}`, path.join(__dirname, 'Game.cs')], { stdio: 'inherit' })
+  fs.writeFileSync(path.join(dir, 'title.txt'), title)
+  fs.copyFileSync(path.join(work, 'appdata/Pokémon Harbor Light/Game.rxdata'), path.join(dir, 'seed.dat'))
+}
+compile(moss, 'Pokemon Moss Hollow'); compile(harbor, 'Pokemon Harbor Light', '/define:FIXED')
 const archive = path.join(work, 'Harbor.7z')
-execFileSync(installer.sevenZip(), ['a', archive, path.join(work, 'games/Harbor Light')], { stdio: 'ignore' })
+execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
 
 ;(async () => {
-  const app = await _electron.launch({ executablePath: path.resolve('dist/win-unpacked/Fangame Shelf.exe'), env: { ...process.env, SHELF_DATA: path.join(work, 'data') } })
+  const app = await _electron.launch({ executablePath: path.resolve('dist/win-unpacked/Fangame Shelf.exe'), args: ['--enable-unsafe-swiftshader'], env: { ...process.env, SHELF_DATA: path.join(work, 'data') } })
   const p = await app.firstWindow()
-  p.setDefaultTimeout(20000)
+  p.setDefaultTimeout(60000)
   const errors = []
   p.on('pageerror', e => errors.push(e.message))
   const shot = n => p.screenshot({ path: path.join(out, `${n}.png`) })
+  // The whole desktop, since a game's window is not part of the page.
+  const desktop = n => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(out, `${n}.png`)}')`])
+  const report = () => app.evaluate(() => [...global.shelfSeats.values()][0]?.report())
+  const seated = async what => { // waits until the game sits exactly on the handheld's screen
+    await p.waitForFunction(() => seat?.state === 'on' && !Room.busy)
+    let r
+    for (let i = 0; i < 40; i++) {
+      r = await report()
+      if (r?.goal && ['x', 'y', 'w', 'h'].every(k => Math.abs(r.goal[k] - r.now[k]) <= 2)) break
+      await p.waitForTimeout(250)
+    }
+    console.log(what, JSON.stringify(r))
+    for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(r.goal[k] - r.now[k]) <= 2, `${what}: ${k} is off`)
+    assert.equal(r.own, false)
+    return r
+  }
+  const opened = async () => { await p.waitForFunction(() => V.page === 'game' && !Room.busy); await p.waitForTimeout(300) }
   try {
     await p.waitForSelector('.empty')
+    assert.equal(await p.evaluate(() => threeD), true, 'the 3D room did not start')
     const lib = path.join(work, 'library')
     await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }) }, lib)
     await p.evaluate(() => call('pickInstallDir'))
@@ -35,19 +57,36 @@ execFileSync(installer.sevenZip(), ['a', archive, path.join(work, 'games/Harbor 
     const adding = p.evaluate(f => takeIn([f]), moss)
     await p.click('button[value=move]'); await adding
     assert.equal(fs.existsSync(moss), false)
-    await p.waitForTimeout(600); await shot('shelf')
+    await p.waitForTimeout(600); await p.waitForFunction(() => !Room.busy); await shot('shelf')
+    await p.evaluate(() => call('settings', { graphics: 'light' })); await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
 
-    await p.click('.slot[aria-label*=Harbor]'); await p.waitForTimeout(1200); await shot('box')
+    await p.click('.slot[aria-label*=Harbor]'); await opened(); await shot('box')
     await p.click('[data-act=openDex]'); await p.waitForSelector('#dex[data-phase=on]'); await p.waitForTimeout(500)
     assert.equal(await p.locator('.mono').count(), 26)
     await shot('pokedex')
     await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('#dex').hidden)
-    await p.keyboard.press('Escape'); await p.waitForTimeout(900)
+    await p.evaluate(() => call('settings', { backupBeforePlay: false }))
 
-    await p.click('.slot[aria-label*=Moss]'); await p.waitForTimeout(1200)
-    await p.evaluate(() => call('settings', { onLaunch: 'stay' }))
+    // A game that keeps its own size: the handheld fits round it.
+    await p.click('.play')
+    const f = await seated('fixed size'); desktop('playing-fixed')
+    assert.equal(f.fixed, true); assert.deepEqual([f.now.w, f.now.h], [512, 384])
+    await p.evaluate(() => { act.takeCart() }); await p.click('button[value=yes], dialog button.red')
+    await p.waitForFunction(() => V.page === 'game'); await opened()
+    assert.equal(await p.evaluate(() => game().running), false)
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
+
+    await p.click('.slot[aria-label*=Moss]'); await opened()
     await p.click('[data-act=capture]')
-    await p.waitForTimeout(15000)
+    const far = await seated('whole handheld'); desktop('playing')
+    assert.equal(far.fixed, false); assert.equal(far.front, true, 'the game does not have the keyboard')
+    await p.waitForFunction(() => game().shots.length > 0)
+    await p.evaluate(() => { act.viewClose() }); await p.waitForTimeout(800)
+    const near = await seated('bigger screen'); desktop('playing-close')
+    assert.ok(near.now.w > far.now.w * 1.1)
+    await p.evaluate(() => { act.takeCart() }); await p.waitForSelector('dialog[open]'); await p.waitForTimeout(600); desktop('asking')
+    await p.click('dialog button.red')
+    await p.waitForFunction(() => V.page === 'game'); await opened()
     const g = await p.evaluate(() => game())
     console.log('played', g.playSeconds, 'pictures', g.shots.length, 'saves', g.saveDir)
     assert.ok(g.playSeconds >= 9); assert.equal(g.running, false)

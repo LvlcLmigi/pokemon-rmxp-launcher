@@ -13,6 +13,10 @@ const sprites = require('./lib/sprites')
 const web = require('./lib/web')
 const dex = require('./lib/dex')
 const installer = require('./lib/install')
+const fusion = require('./lib/fusion')
+const gamedata = require('./lib/gamedata')
+const trade = require('./lib/trade')
+const embed = require('./lib/embed')
 
 if (process.env.SHELF_DATA) app.setPath('userData', process.env.SHELF_DATA)
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -162,6 +166,53 @@ async function writeSave(file, data) {
   await fs.rename(tmp, file)
 }
 
+// ---- pictures cut from sheets ----------------------------------------------
+
+const sheets = new Map()
+async function sheet(file) {
+  const m = (await fs.stat(file)).mtimeMs, old = sheets.get(file)
+  if (old?.m === m) return old.img
+  const img = nativeImage.createFromPath(file)
+  sheets.set(file, { m, img })
+  if (sheets.size > 12) sheets.delete(sheets.keys().next().value)
+  return img
+}
+const cut = async p => (await sheet(p.path)).crop({ x: p.cell.x, y: p.cell.y, width: p.cell.size, height: p.cell.size })
+async function drawn(p) { // false for a cell with nothing in it
+  if (!p.cell) return true
+  try {
+    const { width, height } = (await sheet(p.path)).getSize()
+    if (p.cell.x + p.cell.size > width || p.cell.y + p.cell.size > height) return false
+    const b = (await cut(p)).toBitmap()
+    for (let i = 3; i < b.length; i += 4) if (b[i]) return true
+  } catch {}
+  return false
+}
+async function pastePicture(g, p, from) {
+  const file = sprites.resolve(g, p.rel), big = nativeImage.createFromPath(file), { width, height } = big.getSize()
+  let small = nativeImage.createFromPath(from)
+  if (small.isEmpty()) throw new Error('That file is not a picture that can be used here')
+  const { x, y, size } = p.cell, old = small.getSize()
+  if (![x, y, size].every(Number.isInteger) || x < 0 || y < 0 || x + size > width || y + size > height) throw new Error('That place is not on the sheet')
+  if (old.width !== size || old.height !== size) small = small.resize({ width: size, height: size, quality: 'best' })
+  const all = big.toBitmap(), bit = small.toBitmap()
+  for (let r = 0; r < size; r++) bit.copy(all, ((y + r) * width + x) * 4, r * size * 4, (r + 1) * size * 4)
+  await sprites.put(g, p.rel, nativeImage.createFromBitmap(all, { width, height }).toPNG(), originals(g))
+  return { old: { w: size, h: size }, now: { w: old.width, h: old.height }, sameSize: old.width === size && old.height === size }
+}
+
+// ---- trading -----------------------------------------------------------------
+
+async function readDex(g) { return dex.read(g, await saves.locate(g, roots()), originals(g)) }
+async function tradeSide(at) {
+  const g = lib.game(at.id)
+  if (running.has(g.id)) throw new Error(`Close ${g.title} first`)
+  const data = await gamedata.load(g)
+  if (!data) throw new Error(`${g.title} stores its Pokémon data in a way the launcher can't read, so it can't trade`)
+  const dir = await saveContext(g), file = path.join(dir, plain(at.file)), buf = await fs.readFile(file)
+  return { g, data, dir, file, buf, save: trade.open(buf), title: g.title, box: Number(at.box ?? -1), slot: Number(at.slot ?? 0) }
+}
+
 // ---- playing -------------------------------------------------------------
 
 const windowIds = async () => (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } })).map(s => s.id)
@@ -194,7 +245,10 @@ function watchOpening(g, before) {
   return () => timers.forEach(clearTimeout)
 }
 
-async function launch(id, capture) {
+const seats = new Map()
+
+// `inside` asks for the game to be shown on the handheld's screen.
+async function launch(id, capture, inside) {
   const g = lib.game(id)
   if (running.has(id)) throw new Error(`${g.title} is already running`)
   if (!fss.existsSync(g.exe)) throw new Error('The game\'s program is missing. It may have been moved or deleted')
@@ -204,6 +258,8 @@ async function launch(id, capture) {
     if (dir) for (const f of await saves.saveFiles(dir)) await backup(g, dir, f.file, 'auto').catch(() => {})
   }
   const before = capture || (!g.art && !g.cover) ? await windowIds().catch(() => null) : null
+  inside = !!inside && embed.ready()
+  const wins = inside ? embed.handles() : null
   const child = spawn(g.exe, [], { cwd: g.dir, detached: true, stdio: 'ignore' })
   await new Promise((yes, no) => { child.once('spawn', yes); child.once('error', e => no(new Error(`Windows could not start the game (${e.code || e.message})`))) })
   const began = Date.now()
@@ -212,17 +268,22 @@ async function launch(id, capture) {
   g.sessions++
   commit()
   const stop = before ? watchOpening(g, before) : () => {}
-  if (s.onLaunch === 'minimize') win.minimize()
+  if (inside) seats.set(id, new embed.Seat(win, { pid: child.pid, names: [g.windowTitle, g.iniTitle, g.title].filter(Boolean), before: wins, tell: m => send({ type: 'seat', id, ...m }) }))
+  const away = s.onLaunch === 'minimize' && !inside
+  if (away) win.minimize()
   child.once('exit', async () => {
     stop()
+    seats.get(id)?.end(); seats.delete(id)
     running.delete(id)
+    send({ type: 'closed', id })
     if (lib.data.games.includes(g)) {
       g.playSeconds += Math.round((Date.now() - began) / 1000)
       if (!(await saves.locate(g, roots()))) g.saveDir = await saves.detectWritten(roots(), began).catch(() => null)
     }
     commit()
-    if (s.onLaunch === 'minimize' && win && !win.isDestroyed()) { win.restore(); win.focus() }
+    if ((away || inside) && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus() }
   })
+  return { inside }
 }
 
 // ---- requests from the window ----------------------------------------------
@@ -292,7 +353,68 @@ const api = {
     if (!r.canceled) { lib.data.settings.installDir = r.filePaths[0]; commit() }
   },
   openInstallDir() { fss.mkdirSync(installDir(), { recursive: true }); shell.openPath(installDir()) },
-  async dex(id) { const g = lib.game(id); return dex.read(g, await saves.locate(g, roots()), originals(g)) },
+  dex: id => readDex(lib.game(id)),
+  async fuse(id, head, body) {
+    const g = lib.game(id), f = await fusion.make(g, head, body, originals(g)), ok = []
+    for (const p of f.pics) if (await drawn(p)) ok.push(p)
+    return { ...f, pics: ok }
+  },
+  fusions: (id, keys) => fusion.many(lib.game(id), keys.map(String)),
+  // A fusion's own drawing is a single file that the game looks for before its sheets.
+  async drawFusion(id, head, body) {
+    const g = lib.game(id), f = await fusion.make(g, head, body, originals(g))
+    const [from] = await pickPictures('Choose the picture for this fusion')
+    if (!from) return null
+    const data = await fs.readFile(from)
+    if (imageExt(data) !== '.png') throw new Error('Fusion sprites must be PNG files')
+    if (fss.existsSync(sprites.resolve(g, f.own))) return sprites.replace(g, f.own, from, originals(g))
+    await sprites.add(g, f.own, data)
+    const { width, height } = nativeImage.createFromPath(from).getSize()
+    return { old: { w: 96, h: 96 }, now: { w: width, h: height }, sameSize: width === height && width % 96 === 0 }
+  },
+  async removeFusionDrawing(id, rel) {
+    const g = lib.game(id)
+    if (!/^CustomBattlers\/(local_sprites\/)?indexed\/\d+\/\d+\.\d+[a-z]*\.png$/.test(rel)) throw new Error('That is not one of your own fusion pictures')
+    await shell.trashItem(sprites.resolve(g, rel))
+  },
+  async tradeSaves(id) {
+    const g = lib.game(id), dir = await saves.locate(g, roots()), out = []
+    const data = await gamedata.load(g)
+    if (!data) return { saves: [], problem: 'This game stores its Pokémon data in a way the launcher can\'t read' }
+    let art = null
+    for (const f of dir ? await saves.saveFiles(dir) : []) {
+      try {
+        const v = trade.view(trade.open(await fs.readFile(path.join(dir, f.file))), data)
+        art ||= new Map((await dex.read(g, null, originals(g))).entries.map(e => [e.key, e]))
+        for (const m of [...v.party, ...v.boxes.flatMap(b => b.mons)]) {
+          const h = gamedata.halves(m.species), e = art.get(m.species) || [...art.values()].find(x => x.internal === m.species)
+          const want = `Front${m.shiny ? ', shiny' : ''}${m.form ? `, form ${m.form}` : ''}`
+          m.pic = m.egg ? null : h ? (await fusion.pics(g, h.head, h.body)).pics[0] : e && (e.pics.find(p => p.label.replace(', EBDX', '') === want) || e.pics[e.main]) || null
+        }
+        out.push({ file: f.file, mtime: f.mtime, ...v })
+      } catch (e) { out.push({ file: f.file, error: e.message }) }
+    }
+    return { saves: out, problem: dir ? null : 'No saves were found for this game yet' }
+  },
+  async tradePlan(a, b) {
+    const x = await tradeSide(a), y = await tradeSide(b)
+    if (x.file === y.file) throw new Error('Choose two different saves')
+    const { go, come } = trade.plan(x, y)
+    return { go, come }
+  },
+  async tradeDo(a, b) {
+    const x = await tradeSide(a), y = await tradeSide(b)
+    if (x.file === y.file) throw new Error('Choose two different saves')
+    const r = trade.swap(x, y)
+    for (const s of [x, y]) await backup(s.g, s.dir, path.basename(s.file), 'traded')
+    for (const s of [x, y]) if (!(await fs.readFile(s.file)).equals(s.buf)) throw new Error('A save changed while trading, so nothing was traded')
+    // Both new files are complete on disk before either old one is touched.
+    await fs.writeFile(x.file + '.shelf-tmp', r.a.buf); await fs.writeFile(y.file + '.shelf-tmp', r.b.buf)
+    await fs.rename(x.file + '.shelf-tmp', x.file)
+    try { await fs.rename(y.file + '.shelf-tmp', y.file) } catch (e) { await writeSave(x.file, x.buf); throw new Error(`Nothing was traded, because ${y.title}'s save could not be written (${e.code})`) }
+    const say = ({ name, species, evolvedFrom }) => ({ name, species, evolvedFrom })
+    return { toA: say(r.a), toB: say(r.b) }
+  },
   dropFolder(dir) { lib.data.folders = lib.data.folders.filter(f => f !== dir); commit() },
   updateGame(id, patch) {
     const g = lib.game(id)
@@ -301,6 +423,10 @@ const api = {
   },
   removeGame(id) { const g = lib.game(id); notRunning(g); lib.data.games = lib.data.games.filter(x => x !== g); commit() },
   launch,
+  seatPlace(id, r) { seats.get(id)?.place({ x: Number(r.x), y: Number(r.y), w: Number(r.w), h: Number(r.h) }) },
+  seatFocus(id, wait) { seats.get(id)?.wait(!!wait) },
+  seatClose: id => seats.get(id)?.close(),
+  seatLeave(id) { seats.get(id)?.end(true); seats.delete(id) },
   openGameFolder: id => shell.openPath(lib.game(id).dir),
 
   async pickCover(id) {
@@ -446,16 +572,16 @@ const api = {
 
   spriteFolders: id => sprites.folders(lib.game(id)),
   sprites: (id, dir) => { const g = lib.game(id); return sprites.list(g, dir, originals(g)) },
-  async replaceSprite(id, rel, from) {
+  async replaceSprite(id, rel, from, cell) {
     const g = lib.game(id)
     if (!from) [from] = await pickPictures('Choose the replacement picture')
-    return from ? sprites.replace(g, rel, from, originals(g)) : null
+    return !from ? null : cell ? pastePicture(g, { rel, cell }, from) : sprites.replace(g, rel, from, originals(g))
   },
   restoreSprite: (id, rel) => { const g = lib.game(id); return sprites.restore(g, rel, originals(g)) },
-  async exportSprite(id, rel) {
+  async exportSprite(id, rel, cell, name) {
     const p = sprites.resolve(lib.game(id), rel)
-    const r = await dialog.showSaveDialog(win, { title: 'Export picture', defaultPath: path.basename(p) })
-    if (!r.canceled) await fs.copyFile(p, r.filePath)
+    const r = await dialog.showSaveDialog(win, { title: 'Export picture', defaultPath: cell ? `${String(name).replace(/[^\p{L}\p{N} _-]/gu, '')}.png` : path.basename(p) })
+    if (!r.canceled) await (cell ? fs.writeFile(r.filePath, (await cut({ path: p, cell })).toPNG()) : fs.copyFile(p, r.filePath))
     return !r.canceled
   },
   revealSprite: (id, rel) => shell.showItemInFolder(sprites.resolve(lib.game(id), rel)),
@@ -525,7 +651,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((_w, p) => p === 'local-fonts')
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 760, minHeight: 520, show: false, title: 'Fangame Shelf',
-    autoHideMenuBar: true, backgroundColor: '#1d5c63', fullscreen: lib.data.settings.startFullscreen,
+    autoHideMenuBar: true, backgroundColor: '#0b1416', fullscreen: lib.data.settings.startFullscreen,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true }
   })
   win.removeMenu()
@@ -534,5 +660,7 @@ app.whenReady().then(() => {
   win.once('ready-to-show', () => win.show())
   win.loadFile(path.join(__dirname, 'ui', 'index.html'))
 })
+if (process.env.SHELF_DATA) global.shelfSeats = seats // lets the smoke test look
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
+app.on('before-quit', () => { for (const s of seats.values()) s.end(true); seats.clear() })
 app.on('window-all-closed', () => app.quit())
