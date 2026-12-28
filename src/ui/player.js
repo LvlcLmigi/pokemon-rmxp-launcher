@@ -6,7 +6,7 @@ const system = g => (g?.system ? S.systems[g.system] : null)
 const ASPECT = { gb: 10 / 9, gbc: 10 / 9, gba: 3 / 2 }
 function lookFor(g) { // what the handheld is like for this game
   const p = S.settings.player, sys = system(g), both = !!g && ['nds', '3ds'].includes(g.system)
-  return { skin: p, shape: (sys && S.settings.matchShape && sys.shape) || p.shape || 'classic', aspect: ASPECT[g?.system] || 4 / 3, both, cart: sys?.cart || 'rpg', art: p.art && media(p.art), logo: p.logo && media(p.logo) }
+  return { skin: p, shape: (sys && S.settings.matchShape && sys.shape) || p.shape || 'classic', aspect: ASPECT[g?.system] || 4 / 3, both, cart: sys?.cart || 'rpg', art: p.art && media(p.art), logo: p.logo && media(p.logo), analog: g?.system === 'n64' }
 }
 
 let seat = null
@@ -182,9 +182,24 @@ const PRESETS = {
   'Clear ice': { shell: '#8ed4ee', second: '#5fb4d6', finish: 'clear', key: '#e8f4fa', a: '#2d7fae', b: '#2d7fae', ink: '#dff4fc' }, Galaxy: { shell: '#141432', second: '#8a4ad0', pattern: 'galaxy', a: '#f06ac0', b: '#58c8f0', ink: '#d9c9ff' },
   Forest: { shell: '#3f6b3a', second: '#2b4a2a', pattern: 'camo', a: '#d9a13b', b: '#d9a13b', ink: '#dcebd0', finish: 'matte' }, Bubblegum: { shell: '#f49ac1', second: '#ffc9de', pattern: 'dots', trim: '#5a2440', key: '#fff3f8', a: '#e0447f', b: '#7b6fd6', ink: '#ffe3ee', button: 'heart' }
 }
-const PART = { shell: 'Shell', second: 'Pattern color', trim: 'Screen frame', key: 'D-pad and keys', a: 'A button', b: 'B button', ink: 'Name on it', led: 'Light' }
+const PART = { shell: 'Shell', second: 'Pattern color', trim: 'Screen frame', ink: 'Name on it', led: 'Light' }
 const PATTERN = { none: 'Plain', stripes: 'Stripes', dots: 'Dots', checks: 'Checks', waves: 'Waves', bolts: 'Bolts', balls: 'Poké Balls', camo: 'Camo', leaves: 'Leaves', galaxy: 'Galaxy', fade: 'Fade', split: 'Two-tone' }
 const FINISHES = { gloss: 'Glossy', matte: 'Matte', metal: 'Metal', clear: 'See-through' }, KNOBS = { round: 'Round', square: 'Square', diamond: 'Diamond', star: 'Star', heart: 'Heart', hexagon: 'Hexagon' }
+// Whole sets of controls. Each only changes the controls, never the shell.
+const PADSETS = {
+  'As the shape came': { pad: '', stickL: '', stickR: '', order: '', face: '', count: '', pills: '', sides: '', home: false, la: 'A', lb: 'B', lx: 'X', ly: 'Y', lc: 'C', lz: 'Z' },
+  Switch: { pad: 'split', stickL: 'switch', stickR: 'switch', order: 'stagger', face: 'diamond', count: '4', pills: 'round', sides: '4', home: true, la: 'A', lb: 'B', lx: 'X', ly: 'Y' },
+  PS1: { pad: 'wedge', stickL: 'none', stickR: 'none', order: 'below', face: 'diamond', count: '4', pills: 'square', sides: '4', home: false, la: '○', lb: '✕', lx: '△', ly: '□', key: '#5d6068', a: '#5d6068', b: '#5d6068', x: '#5d6068', y: '#5d6068' },
+  PS2: { pad: 'wedgeplate', stickL: 'ps2', stickR: 'ps2', order: 'below', face: 'diamond', count: '4', pills: 'square', sides: '4', home: false, la: '○', lb: '✕', lx: '△', ly: '□', key: '#1f2025', a: '#1f2025', b: '#1f2025', x: '#1f2025', y: '#1f2025' },
+  PS5: { pad: 'plates', stickL: 'ps5', stickR: 'ps5', order: 'below', face: 'diamond', count: '4', pills: '', sides: '4', home: true, la: '○', lb: '✕', lx: '△', ly: '□', key: '#e6e8ee', stickA: '#1c1d22', stickB: '#1c1d22', a: '#e6e8ee', b: '#e6e8ee', x: '#e6e8ee', y: '#e6e8ee' },
+  GameCube: { pad: 'cube', stickL: 'cube', stickR: 'cstick', order: 'stagger', face: 'cube', count: '4', pills: 'round', sides: '', home: false, la: 'A', lb: 'B', lx: 'X', ly: 'Y', key: '#b9bcc6', stickA: '#c9ccd6', stickB: '#e8b92e', a: '#22a88c', b: '#d8402f', x: '#c9ccd6', y: '#c9ccd6' },
+  N64: { pad: 'cross', stickL: 'n64', stickR: 'none', order: 'below', face: 'n64', count: '6', pills: 'round', sides: '', home: false, la: 'A', lb: 'B', lx: '▲', ly: '◀', lc: '▶', lz: '▼', stickA: '#b9bcc6', a: '#2f66b5', b: '#3f8a50', x: '#e8b92e', y: '#e8b92e', c: '#e8b92e', z: '#e8b92e' },
+  Xbox: { pad: 'dish', stickL: 'xbox', stickR: 'xbox', order: 'stagger', face: 'diamond', count: '4', pills: 'round', sides: '4', home: true, la: 'B', lb: 'A', lx: 'Y', ly: 'X', key: '#26272d', a: '#d8402f', b: '#4c9a3f', x: '#e8b92e', y: '#2f66b5' },
+  'Six buttons': { pad: 'disc', stickL: 'none', stickR: 'none', order: '', face: 'diamond', count: '6', pills: 'square', sides: '', home: false, la: 'A', lb: 'B', lx: 'X', ly: 'Y', lc: 'C', lz: 'Z' },
+  Arcade: { pad: 'none', stickL: 'arcade', stickR: 'none', order: '', face: 'row', count: '6', pills: 'round', sides: '0', home: false, la: '1', lb: '2', lc: '3', lx: '4', ly: '5', lz: '6', stickA: '#d8402f' }
+}
+const WORDS = { letters: ['Letters', 'A', 'B', 'X', 'Y', 'C', 'Z'], symbols: ['△ ○ ✕ □', '○', '✕', '△', '□', '', ''], numbers: ['Numbers', '1', '2', '4', '5', '3', '6'], blank: ['Blank', '', '', '', '', '', ''] }
+const PILLS = { '': 'As the shape came', round: 'Round', square: 'Square', tri: 'Triangles', none: 'None' }, ORDERS = { '': 'As the shape came', below: 'Both below', stagger: 'Left above, right below', above: 'Both above' }, SIDES = { 0: 'None', 2: 'Two', 4: 'Four' }
 let shownSkin = '', skinTimer
 const skin = () => ({ ...Room.PLAIN, ...S.settings.player })
 function showSkin(p = S.settings.player) {
@@ -195,6 +210,7 @@ function showSkin(p = S.settings.player) {
 const hideSkin = () => { shownSkin = ''; if (threeD) Room.showcase(null) }
 function skinPage() {
   const p = skin(), pick = (act, all, cur, cls = '') => `<div class="chips ${cls}">${Object.entries(all).map(([k, v]) => `<button data-act="${act}" data-v="${k}" data-key="${act}${k}" aria-pressed="${k === cur}">${esc(v.name || v)}</button>`).join('')}</div>`
+  const shape = Room.SHAPES[p.shape] || Room.SHAPES.classic, count = p.count || Object.keys(shape.ab).length, names = [...({ 1: 'a', 2: 'ab', 3: 'abc', 4: 'xaby', 6: 'xyzabc' }[count] || 'ab')]
   const dot = o => `<i style="background:${o.shell || Room.PLAIN.shell}"></i><i style="background:${o.second || Room.PLAIN.second}"></i><i style="background:${o.a || Room.PLAIN.a}"></i>`
   return `<main class="paper" data-scroll="skin"><div class="crumb"><button data-act="back" data-key="back">Done</button><button data-act="skinReset" data-key="skr">Start over</button></div><h1>Your handheld</h1>
   <p class="sub">${threeD ? 'Drag it to look around. Changes are kept as you make them.' : 'The handheld is only shown when 3D graphics are available.'}</p>
@@ -206,17 +222,32 @@ function skinPage() {
   <h2>Finish</h2>${pick('skinFinish', FINISHES, p.finish)}
   <h2>Your own picture</h2><p class="sub">It covers the whole shell, over the pattern. Pictures with see-through parts let the shell show.</p><div class="bar"><button data-act="skinArt" data-key="ska">${p.art ? 'Change the picture' : 'Choose a picture'}</button>${p.art ? '<button data-act="skinNoArt" data-key="skn">Take it off</button>' : ''}</div>
   <h2>Name or logo</h2><label>Name on the handheld<input id="sk-name" data-skin="name" data-key="skname" maxlength="28" value="${esc(p.name)}" ${p.logo ? 'disabled' : ''}></label><div class="bar"><button data-act="skinLogo" data-key="skl">${p.logo ? 'Change the logo' : 'Use a logo picture'}</button>${p.logo ? '<button data-act="skinNoLogo" data-key="sknl">Go back to the name</button>' : ''}</div>
-  <h2>Buttons</h2>${pick('skinButton', KNOBS, p.button)}<div class="two" style="margin-top:.9rem"><label>On the A button<input data-skin="la" id="sk-la" data-key="skla" maxlength="3" value="${esc(p.la)}"></label><label>On the B button<input data-skin="lb" id="sk-lb" data-key="sklb" maxlength="3" value="${esc(p.lb)}"></label></div>
+  <h2>Controls</h2><p class="sub">Start from a whole set, then change any part of it below.</p>${pick('skinSet', Object.fromEntries(Object.keys(PADSETS).map(k => [k, k])), '')}
+  <h3>Number of buttons</h3>${pick('skinCount', { 1: '1', 2: '2', 3: '3', 4: '4', 6: '6' }, String(count))}
+  <h3>How they are placed</h3>${pick('skinFace', Room.FACES, p.face || 'diamond')}
+  <h3>Button shape</h3>${pick('skinButton', KNOBS, p.button)}
+  <h3>On the buttons</h3>${pick('skinWords', Object.fromEntries(Object.entries(WORDS).map(([k, v]) => [k, v[0]])), Object.keys(WORDS).find(k => names.every(n => p['l' + n] === WORDS[k][1 + 'abxycz'.indexOf(n)])))}
+  <div class="knobs">${names.map(n => `<div><input type="color" data-skin="${n}" data-key="c${n}" aria-label="Color of button ${n.toUpperCase()}" value="${p[n] || ('xz'.includes(n) ? p.b : p.a)}"><input data-skin="l${n}" id="sk-l${n}" data-key="skl${n}" aria-label="Word on button ${n.toUpperCase()}" maxlength="3" value="${esc(p['l' + n])}"></div>`).join('')}</div>
+  <h3>D-pad</h3>${pick('skinPad', Room.PADS, p.pad || 'cross')}
+  <h3>Left stick</h3>${pick('skinStickL', Room.STICKS, p.stickL || shape.sticks || 'none')}
+  <h3>Right stick</h3>${pick('skinStickR', Room.STICKS, p.stickR || shape.sticks || 'none')}
+  <h3>Where the sticks sit</h3>${pick('skinOrder', ORDERS, p.order)}
+  <h3>Start and Select</h3>${pick('skinPills', PILLS, p.pills)}
+  <h3>Shoulder buttons</h3>${pick('skinSides', SIDES, p.sides || '2')}
+  <label class="check" style="margin-top:.8rem"><input type="checkbox" data-home data-key="home" ${p.home ? 'checked' : ''}><span>A glowing home button</span></label>
+  <div class="colors" style="margin-top:.8rem">${Object.entries({ key: 'D-pad', stickA: 'Left stick', stickB: 'Right stick', mid: 'Start and Select', side: 'Shoulder buttons' }).map(([k, v]) => `<label>${v}<input type="color" data-skin="${k}" data-key="c${k}" value="${p[k] || (k === 'stickB' && p.stickR === 'cstick' ? '#e8b92e' : p.key)}"></label>`).join('')}</div>
   <h2>Your skins</h2>${S.settings.skins.length ? `<div class="chips swatches">${S.settings.skins.map((o, i) => `<span><button data-act="skinUse" data-i="${i}" data-key="su${i}">${dot(o)}${esc(o.label || `Skin ${i + 1}`)}</button><button data-act="skinDrop" data-i="${i}" data-key="sd${i}" aria-label="Delete this skin">×</button></span>`).join('')}</div>` : '<p class="sub">Keep the look you have now, and switch between skins later.</p>'}<div class="bar"><button data-act="skinKeep" data-key="skk">Save this skin</button></div></main>`
 }
 // Kept here at once too, so a second change right after builds on the first.
 const wear = patch => { S.settings.player = { ...S.settings.player, ...patch }; return call('settings', { player: S.settings.player }) }
 addEventListener('input', e => { const k = e.target.dataset.skin; if (!k) return; const v = e.target.value; clearTimeout(skinTimer); skinTimer = setTimeout(() => showSkin({ ...S.settings.player, [k]: v }), 90) })
-addEventListener('change', e => { const k = e.target.dataset.skin; if (k) { clearTimeout(skinTimer); wear({ [k]: e.target.value }).catch(() => {}) } })
+addEventListener('change', e => { const k = e.target.dataset.skin; if (k) { clearTimeout(skinTimer); wear({ [k]: e.target.value }).catch(() => {}) } if ('home' in e.target.dataset) wear({ home: e.target.checked }).catch(() => {}) })
 const skinActs = {
   skins() { scrolls.skin = 0; V.from = V.page; go('skin'); Room.haze(1) },
   skinShape: d => wear({ shape: d.v }), skinPattern: d => wear({ pattern: d.v }), skinFinish: d => wear({ finish: d.v }), skinButton: d => wear({ button: d.v }),
-  skinPreset(d) { const { shape, name, logo, art, la, lb } = skin(); return call('settings', { player: { shape, name, logo, art, la, lb, ...PRESETS[d.v] } }) },
+  skinSet: d => wear({ ...Object.fromEntries(['key', 'a', 'b', 'x', 'y', 'c', 'z', 'stickA', 'stickB', 'mid', 'side'].map(k => [k, Room.PLAIN[k] || ''])), ...PADSETS[d.v] }), skinCount: d => wear({ count: d.v }), skinFace: d => wear({ face: d.v }), skinPad: d => wear({ pad: d.v }), skinStickL: d => wear({ stickL: d.v }), skinStickR: d => wear({ stickR: d.v }), skinOrder: d => wear({ order: d.v }), skinPills: d => wear({ pills: d.v }), skinSides: d => wear({ sides: d.v }),
+  skinWords: d => wear(Object.fromEntries([...'abxycz'].map((n, i) => ['l' + n, WORDS[d.v][i + 1]]))),
+  skinPreset(d) { const keep = Object.fromEntries(['shape', 'name', 'logo', 'art', 'pad', 'stickL', 'stickR', 'order', 'face', 'count', 'pills', 'sides', 'home', ...[...'abxycz'].map(n => 'l' + n)].filter(k => k in S.settings.player).map(k => [k, S.settings.player[k]])); return call('settings', { player: { ...keep, ...PRESETS[d.v] } }) },
   async skinReset() { if (await ask('Start over?', 'Your handheld goes back to how it came. Skins you saved are kept.', 'Start over')) await call('settings', { player: {} }) },
   async skinArt() { const p = await call('pickSkinPicture', 'shell'); if (p) await wear({ art: p }) }, skinNoArt: () => wear({ art: '' }),
   async skinLogo() { const p = await call('pickSkinPicture', 'logo'); if (p) await wear({ logo: p }) }, skinNoLogo: () => wear({ logo: '' }),

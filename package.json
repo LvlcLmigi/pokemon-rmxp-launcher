@@ -1,8 +1,8 @@
 {
-  "name": "fangame-shelf",
-  "productName": "Fangame Shelf",
-  "version": "0.4.0",
-  "description": "A display shelf and launcher for RPG Maker XP Pokemon Essentials games and ROMs",
+  "name": "pokemon-essentials-launcher",
+  "productName": "Pokemon Essentials Launcher",
+  "version": "0.5.0",
+  "description": "A 3D game room and launcher for RPG Maker XP Pokemon Essentials games and ROMs",
   "main": "src/main.js",
   "private": true,
   "author": "LvlcLmigi",
@@ -35,7 +35,7 @@
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "Fangame-Shelf-Setup-${version}.${ext}",
+      "artifactName": "Pokemon-Essentials-Launcher-Setup-${version}.${ext}",
       "deleteAppDataOnUninstall": false
     },
     "extraResources": [

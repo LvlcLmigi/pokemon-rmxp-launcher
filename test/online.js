@@ -28,7 +28,7 @@ const party = async s => { const d = await D.load({ dir: s.dir }); return T.view
   const r = real ? null : await relay()
   const start = async s => {
     const app = await _electron.launch({
-      ...(win ? { executablePath: path.resolve('dist/win-unpacked/Fangame Shelf.exe'), args: ['--enable-unsafe-swiftshader'] } : { args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', path.join(__dirname, '..')] }),
+      ...(win ? { executablePath: path.resolve('dist/win-unpacked/Pokemon Essentials Launcher.exe'), args: ['--enable-unsafe-swiftshader'] } : { args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', path.join(__dirname, '..')] }),
       env: { ...process.env, SHELF_DATA: s.data, ...(r && { SHELF_RELAYS: r.url }) }
     })
     const p = await app.firstWindow(); p.setDefaultTimeout(real ? 120000 : 40000)

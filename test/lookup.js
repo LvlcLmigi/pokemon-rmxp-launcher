@@ -10,7 +10,7 @@ game('Pokemon Reborn 19.5 Windows', 'Game'); game('InfiniteFusion', 'Pokemon Inf
 const made = require('./make-roms')(path.join(work, 'made')); fs.mkdirSync(path.join(work, 'roms'))
 fs.copyFileSync(made.find(f => f.endsWith('.gba')), path.join(work, 'roms/Pokemon - Emerald Version (USA, Europe).gba')); fs.copyFileSync(made.find(f => f.endsWith('.nds')), path.join(work, 'roms/Pokemon - Platinum Version (USA) (Rev 1).nds'))
 ;(async () => {
-  const app = await _electron.launch({ executablePath: path.resolve('dist/win-unpacked/Fangame Shelf.exe'), args: ['--enable-unsafe-swiftshader'], env: { ...process.env, SHELF_DATA: path.join(work, 'data') } })
+  const app = await _electron.launch({ executablePath: path.resolve('dist/win-unpacked/Pokemon Essentials Launcher.exe'), args: ['--enable-unsafe-swiftshader'], env: { ...process.env, SHELF_DATA: path.join(work, 'data') } })
   const p = await app.firstWindow(); p.setDefaultTimeout(200000)
   await p.waitForSelector('.empty')
   const done = p.evaluate(async d => { await call('addGames', (await call('sort', d)).games.map(g => (g.system ? g.exe : g.dir)), false); await lookUpNew(new Set()) }, [path.join(work, 'games'), path.join(work, 'roms')])

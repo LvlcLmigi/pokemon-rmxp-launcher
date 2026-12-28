@@ -8,7 +8,8 @@ const DEFAULTS = {
   wall: 'lagoon', playIn: 'handheld', onLaunch: 'minimize', motion: true, sounds: true, graphics: 'high',
   startFullscreen: false, backupBeforePlay: true, installDir: '', onlineLookup: true,
   glass: 24, playerName: '', friendsOnline: false,
-  volume: 60, fadeButtons: true, view: 'far', matchShape: true, player: {}, skins: [], n64core: 'mupen64plus_next'
+  volume: 60, fadeButtons: true, view: 'far', matchShape: true, player: {}, skins: [], n64core: 'mupen64plus_next',
+  room: {}, avatar: {}, clock: 'auto', dayMinutes: 24
 }
 
 class Library {

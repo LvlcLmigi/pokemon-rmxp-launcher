@@ -24,7 +24,7 @@ const archive = path.join(work, 'Harbor.7z')
 execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
 
 ;(async () => {
-  const app = await _electron.launch({ executablePath: path.resolve('dist/win-unpacked/Fangame Shelf.exe'), args: ['--enable-unsafe-swiftshader'], env: { ...process.env, SHELF_DATA: path.join(work, 'data') } })
+  const app = await _electron.launch({ executablePath: path.resolve('dist/win-unpacked/Pokemon Essentials Launcher.exe'), args: ['--enable-unsafe-swiftshader'], env: { ...process.env, SHELF_DATA: path.join(work, 'data') } })
   const p = await app.firstWindow()
   p.setDefaultTimeout(120000)
   const errors = []
@@ -69,6 +69,10 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     assert.equal(await p.locator('.mono').count(), 26)
     await shot('pokedex')
     await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('#dex').hidden)
+    await p.click('[data-act=openBadges]'); await p.waitForSelector('#badges[data-phase=on]'); await p.waitForTimeout(900); await shot('badges')
+    assert.ok(await p.locator('#awardGrid button').count() > 10, 'too few badges')
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('#badges').hidden)
+    await p.evaluate(() => Room.flip()); await p.waitForTimeout(1500); await shot('synopsis')
     await p.evaluate(() => call('settings', { backupBeforePlay: false }))
 
     // A game that keeps its own size: the handheld fits round it.
@@ -127,6 +131,13 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
       await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
     }
     await p.click('[data-key=skins]'); await p.waitForTimeout(1500); await shot('skins')
+    for (const k of ['PS5', 'GameCube', 'N64']) { await p.click(`[data-key="skinSet${k}"]`); await p.waitForTimeout(900); await shot(`controls-${k}`) }
+    assert.equal(await p.evaluate(() => S.settings.player.count), '6'); await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
+    await p.click('[data-key=room]'); await p.click('[data-key=roomClockdusk]'); await p.click('[data-key=roomViewsea]'); await p.click('[data-key=roomLightswarm]'); await p.waitForTimeout(1500); await shot('room')
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy); await p.waitForTimeout(800)
+    await p.click('#me'); await p.waitForTimeout(1200); await p.click('[data-key=meSethatcrown]'); await p.waitForTimeout(1200); await shot('avatar')
+    await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
+    assert.deepEqual(await p.evaluate(() => [S.settings.avatar.hat, S.settings.room.view, S.settings.clock]), ['crown', 'sea', 'dusk']); await shot('shelf-dusk')
     assert.deepEqual(errors, [])
     console.log('smoke test passed')
   } catch (e) {

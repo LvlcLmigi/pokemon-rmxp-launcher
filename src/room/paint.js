@@ -58,38 +58,37 @@ export function planks(base, dark, seed) {
   })
 }
 
-export function paper(wall, line, kind) { // wallpaper: quiet stripes, or small sprigs
+export const PAPERS = { sprig: 'Sprigs', stripe: 'Stripes', dots: 'Dots', stars: 'Stars', balls: 'Poké Balls', checks: 'Checks', waves: 'Waves', leaves: 'Leaves', bricks: 'Bricks', plain: 'Plain' }
+export function paper(wall, line, kind) { // wallpaper that repeats every 256
   return canvas(256, 256, (g, w, h) => {
     g.fillStyle = wall; g.fillRect(0, 0, w, h)
-    const r = rng(8)
-    if (kind === 'stripe') { g.fillStyle = line + '38'; for (let i = 0; i < 4; i++) g.fillRect(i * 64, 0, 32, h); g.fillStyle = line + '66'; for (let i = 0; i < 4; i++) { g.fillRect(i * 64 + 4, 0, 1.5, h); g.fillRect(i * 64 + 27, 0, 1.5, h) } } else {
-      const sprig = (x, y) => { g.save(); g.translate(x, y); g.strokeStyle = g.fillStyle = line + '80'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 22); g.quadraticCurveTo(3, 0, 0, -20); g.stroke(); for (const [a, b, s] of [[-7, 8, -0.7], [7, 2, 0.7], [-6, -8, -0.6], [5, -13, 0.6], [0, -24, 0]]) { g.beginPath(); g.ellipse(a, b, 3.6, 7.5, s, 0, 7); g.fill() } g.restore() }
-      for (const [x, y] of [[64, 64], [192, 192]]) sprig(x, y)
-    }
+    const r = rng(8), at = (l, fn) => { for (const [x, y] of l) { g.save(); g.translate(x, y); fn(x, y); g.restore() } }, two = [[64, 64], [192, 192]], four = [[64, 64], [192, 64], [0, 0], [256, 0], [128, 0], [0, 128], [128, 128], [256, 128], [64, 192], [192, 192], [0, 256], [128, 256], [256, 256]]
+    g.fillStyle = g.strokeStyle = line + '70'; g.lineWidth = 3
+    if (kind === 'stripe') { g.fillStyle = line + '38'; for (let i = 0; i < 4; i++) g.fillRect(i * 64, 0, 32, h); g.fillStyle = line + '66'; for (let i = 0; i < 4; i++) { g.fillRect(i * 64 + 4, 0, 1.5, h); g.fillRect(i * 64 + 27, 0, 1.5, h) } }
+    if (kind === 'dots') at(four, () => { g.beginPath(); g.arc(0, 0, 15, 0, 7); g.fill() })
+    if (kind === 'stars') at(four, (x, y) => { const q = (x + y) % 128 ? 9 : 17; g.rotate(x * 0.01); g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, d = i % 2 ? q * 0.45 : q; g.lineTo(Math.cos(a) * d, Math.sin(a) * d) } g.fill() })
+    if (kind === 'balls') at(four, () => { g.beginPath(); g.arc(0, 0, 21, 0, 7); g.moveTo(-21, 0); g.lineTo(-7, 0); g.moveTo(7, 0); g.lineTo(21, 0); g.stroke(); g.beginPath(); g.arc(0, 0, 7, 0, 7); g.stroke() })
+    if (kind === 'checks') { g.fillStyle = line + '30'; for (let i = 0; i < 4; i++) { g.fillRect(i * 64, 0, 32, h); g.fillRect(0, i * 64, w, 32) } }
+    if (kind === 'waves') for (let y = 0; y <= h; y += 32) { g.beginPath(); for (let x = -8; x <= w + 8; x += 4) g.lineTo(x, y + Math.sin(x / 256 * Math.PI * 8) * 8); g.stroke() }
+    if (kind === 'leaves') at(four, (x, y) => { g.rotate((x * 3 + y) % 5); g.beginPath(); g.moveTo(0, -24); g.quadraticCurveTo(19, 0, 0, 24); g.quadraticCurveTo(-19, 0, 0, -24); g.fill(); g.strokeStyle = wall; g.lineWidth = 1.5; g.beginPath(); g.moveTo(0, -18); g.lineTo(0, 28); g.stroke() })
+    if (kind === 'bricks') for (let j = 0; j < 8; j++) for (let i = -1; i < 4; i++) { g.fillStyle = line + (r() < 0.5 ? '30' : '48'); g.fillRect(i * 64 + (j % 2) * 32 + 2, j * 32 + 2, 60, 28) }
+    if (!PAPERS[kind] || kind === 'sprig') at(two, () => { g.strokeStyle = g.fillStyle = line + '80'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 22); g.quadraticCurveTo(3, 0, 0, -20); g.stroke(); for (const [a, b, s] of [[-7, 8, -0.7], [7, 2, 0.7], [-6, -8, -0.6], [5, -13, 0.6], [0, -24, 0]]) { g.beginPath(); g.ellipse(a, b, 3.6, 7.5, s, 0, 7); g.fill() } })
     for (let i = 0; i < 2600; i++) { g.fillStyle = r() < 0.5 ? '#ffffff08' : '#00000009'; g.fillRect(r() * w, r() * h, 1.6, 1.6) }
   })
 }
 
-export function rug(a, b, c) {
+export const RUGS = { diamond: 'Diamonds', stripes: 'Stripes', ball: 'Poké Ball', plain: 'Border only', checks: 'Checks', none: 'No rug' }
+export function rug(a, b, c, kind = 'diamond') {
   return canvas(1024, 512, (g, w, h) => {
     g.fillStyle = a; g.fillRect(0, 0, w, h)
     g.strokeStyle = b; g.lineWidth = 26; g.strokeRect(34, 34, w - 68, h - 68)
     g.strokeStyle = c; g.lineWidth = 7; g.strokeRect(66, 66, w - 132, h - 132)
-    for (let i = 0; i < 7; i++) { const x = 176 + i * 112; g.fillStyle = i % 2 ? b : c; g.beginPath(); g.moveTo(x, h / 2 - 78); g.lineTo(x + 46, h / 2); g.lineTo(x, h / 2 + 78); g.lineTo(x - 46, h / 2); g.fill(); g.fillStyle = a; g.beginPath(); g.arc(x, h / 2, 13, 0, 7); g.fill() }
+    if (kind === 'stripes') for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? b : c; g.fillRect(118 + i * 92, 92, 46, h - 184) }
+    if (kind === 'checks') for (let i = 0; i < 18; i++) for (let j = 0; j < 7; j++) if ((i + j) % 2) { g.fillStyle = b; g.fillRect(98 + i * 46, 95 + j * 46, 46, 46) }
+    if (kind === 'ball') { g.lineWidth = 16; g.strokeStyle = g.fillStyle = b; g.beginPath(); g.arc(w / 2, h / 2, 150, 0, 7); g.fill(); g.fillStyle = c; g.beginPath(); g.arc(w / 2, h / 2, 138, Math.PI, 0); g.fill(); g.fillStyle = a; g.fillRect(w / 2 - 150, h / 2 - 12, 300, 24); g.beginPath(); g.arc(w / 2, h / 2, 48, 0, 7); g.fill(); g.fillStyle = b; g.beginPath(); g.arc(w / 2, h / 2, 27, 0, 7); g.fill() }
+    if (kind === 'diamond') for (let i = 0; i < 7; i++) { const x = 176 + i * 112; g.fillStyle = i % 2 ? b : c; g.beginPath(); g.moveTo(x, h / 2 - 78); g.lineTo(x + 46, h / 2); g.lineTo(x, h / 2 + 78); g.lineTo(x - 46, h / 2); g.fill(); g.fillStyle = a; g.beginPath(); g.arc(x, h / 2, 13, 0, 7); g.fill() }
     const r = rng(5)
     for (let i = 0; i < 15000; i++) { g.fillStyle = r() < 0.5 ? '#ffffff0c' : '#0000000f'; g.fillRect(r() * w, r() * h, 1.5, 4) }
-  })
-}
-
-export function sky(night) {
-  return canvas(256, 384, (g, w, h) => {
-    const l = g.createLinearGradient(0, 0, 0, h)
-    for (const [s, c] of night ? [[0, '#0b1230'], [0.7, '#27336b'], [1, '#4a4a86']] : [[0, '#7cc0ea'], [0.65, '#d5ecf5'], [1, '#fdeec9']]) l.addColorStop(s, c)
-    g.fillStyle = l; g.fillRect(0, 0, w, h)
-    const r = rng(3)
-    if (night) { for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(255,255,255,${0.3 + r() * 0.7})`; g.fillRect(r() * w, r() * h * 0.7, 1.6, 1.6) } g.fillStyle = '#fdf6d8'; g.beginPath(); g.arc(180, 84, 25, 0, 7); g.fill(); g.fillStyle = '#131c41'; g.beginPath(); g.arc(170, 77, 22, 0, 7); g.fill() } else { g.fillStyle = '#fffffff0'; for (const [x, y, s] of [[66, 90, 1], [196, 150, 0.8]]) for (const [a, b, q] of [[0, 0, 24], [26, 5, 19], [-26, 6, 17], [10, -13, 18]]) { g.beginPath(); g.arc(x + a * s, y + b * s, q * s, 0, 7); g.fill() } }
-    g.fillStyle = night ? '#141c33' : '#7da46a'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, 316); g.bezierCurveTo(70, 276, 120, 330, 170, 306); g.bezierCurveTo(210, 288, 240, 300, w, 296); g.lineTo(w, h); g.fill()
-    g.fillStyle = night ? '#0c1326' : '#5b8752'; g.beginPath(); g.moveTo(0, h); g.lineTo(0, 352); g.bezierCurveTo(60, 334, 150, 368, w, 336); g.lineTo(w, h); g.fill()
   })
 }
 
@@ -168,21 +167,21 @@ export function strip(b, font, W, H, upright) { // spine or long edge with the t
 export function back(b, shots, font, body) {
   const W = 840, H = 600
   return canvas(W, H, g => {
-    const { h, s } = b.tone, l = g.createLinearGradient(0, 0, W, H); l.addColorStop(0, hsl(h, s, 31)); l.addColorStop(1, hsl(h, s, 15))
+    const { h, s } = b.tone, l = g.createLinearGradient(0, 0, W, H); l.addColorStop(0, hsl(h, s, 22)); l.addColorStop(1, hsl(h, s, 11))
     g.fillStyle = l; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.textBaseline = 'top'
     const wide = shots.length ? 500 : W - 88, f = fit(g, b.title, wide, 2, 46, font)
     let y = 40; for (const t of f.lines) { g.fillText(t, 44, y); y += f.size * 1.1 }
-    y += 16; g.font = `400 24px ${body}`; g.globalAlpha = 0.93
+    y += 16; g.font = `500 27px ${body}`
     const text = b.synopsis || 'Nothing is written on the back of this box yet. Look the game up, or write something under Edit.'
     out: for (const para of text.split(/\n+/)) {
       let cur = ''
       for (const word of para.split(/\s+/)) {
         const t = cur ? `${cur} ${word}` : word
         if (g.measureText(t).width <= wide) { cur = t; continue }
-        if (y > H - 128) { g.fillText(cur + '…', 44, y); break out }
-        g.fillText(cur, 44, y); y += 33; cur = word
+        if (y > H - 134) { g.fillText(cur + '…', 44, y); break out }
+        g.fillText(cur, 44, y); y += 36; cur = word
       }
-      g.fillText(cur, 44, y); y += 44; if (y > H - 100) break
+      g.fillText(cur, 44, y); y += 48; if (y > H - 100) break
     }
     g.globalAlpha = 1
     shots.slice(0, 3).forEach((i, n) => { const x = 584, q = 40 + n * 166; g.fillStyle = '#fff'; g.fillRect(x - 4, q - 4, 220, 158); cover(g, i, x, q, 212, 150) })

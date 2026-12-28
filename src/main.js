@@ -19,9 +19,14 @@ const trade = require('./lib/trade')
 const { createHash } = require('crypto')
 const embed = require('./lib/embed')
 const roms = require('./lib/roms')
+const awards = require('./lib/awards')
 const { Catalogue } = require('./lib/catalogue')
 
+// The launcher used to be called Fangame Shelf. Its library stays where it always was.
+const NAME = 'Pokemon Essentials Launcher', OLD = 'Fangame Shelf'
+const oldHome = path.join(app.getPath('appData'), OLD)
 if (process.env.SHELF_DATA) app.setPath('userData', process.env.SHELF_DATA)
+else if (fss.existsSync(path.join(oldHome, 'library.json'))) app.setPath('userData', oldHome)
 if (!app.requestSingleInstanceLock()) app.quit()
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'shelf', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }, { scheme: 'emu', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }])
@@ -37,7 +42,8 @@ const roots = () => ({
   appData: app.getPath('appData'),
   savedGames: path.join(process.env.USERPROFILE || os.homedir(), 'Saved Games')
 })
-const installDir = () => lib.data.settings.installDir || path.join(app.getPath('home'), 'Games', 'Fangame Shelf')
+const gamesDir = n => path.join(app.getPath('home'), 'Games', n)
+const installDir = () => lib.data.settings.installDir || (lib.data.folders.includes(gamesDir(OLD)) || fss.existsSync(gamesDir(OLD)) ? gamesDir(OLD) : gamesDir(NAME))
 const originals = g => path.join(lib.dir, 'originals', g.id)
 const backups = g => path.join(lib.dir, 'backups', g.id)
 const stamp = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 23).replace(/[:.]/g, '-').replace('T', '_')
@@ -140,7 +146,7 @@ async function moveIn(g) {
       return r.kept
     } finally { commit() }
   }
-  if (inside(g.dir, app.getPath('exe'))) throw new Error('Fangame Shelf itself is inside that folder')
+  if (inside(g.dir, app.getPath('exe'))) throw new Error('The launcher itself is inside that folder')
   const old = g.dir
   try {
     const r = await installer.move(old, g.title, installDir(), { discard: d => shell.trashItem(d), onProgress: t => send({ type: 'progress', text: `${t}: ${g.title}` }) })
@@ -327,6 +333,7 @@ async function launch(id, capture, inside) {
     if (lib.data.games.includes(g)) {
       g.playSeconds += Math.round((Date.now() - began) / 1000)
       if (!g.system && !(await saves.locate(g, roots()))) g.saveDir = await saves.detectWritten(roots(), began).catch(() => null)
+      await tellAwards(g)
     }
     commit()
     if ((away || inside) && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus() }
@@ -374,7 +381,7 @@ const romApi = {
   romStop(id) {
     const g = rom(id), t = playing.get(id)
     if (t) g.playSeconds += Math.round((Date.now() - t) / 1000)
-    playing.delete(id); if (running.get(id) === 'rom') running.delete(id); commit()
+    playing.delete(id); if (running.get(id) === 'rom') running.delete(id); commit(); tellAwards(g).then(n => n && commit())
   },
   async romKeep(id, data) { const g = rom(id), b = Buffer.from(data); if (b.length > 1e8) throw new Error('That is too large to keep'); await fs.mkdir(romDir(g), { recursive: true }); await writeSave(path.join(romDir(g), 'quick.state'), b) },
   romKept: id => fs.readFile(path.join(romDir(rom(id)), 'quick.state')).catch(() => null),
@@ -429,21 +436,45 @@ const romApi = {
 
 // ---- how the handheld looks ----------------------------------------------------------
 
-const COLOR = /^#[0-9a-f]{6}$/i, WORD = /^[a-z]{1,12}$/
+const COLOR = /^#[0-9a-f]{6}$/i, WORD = /^[a-z0-9]{1,12}$/
 function skinOf(o) { // only the parts the page may set, each in the form it should have
   const s = {}
   if (!o || typeof o !== 'object') return s
-  for (const k of ['shell', 'second', 'trim', 'key', 'a', 'b', 'ink', 'led']) if (COLOR.test(o[k])) s[k] = o[k]
-  for (const k of ['shape', 'pattern', 'finish', 'button']) if (WORD.test(o[k])) s[k] = o[k]
-  for (const [k, n] of [['name', 28], ['la', 3], ['lb', 3], ['label', 28]]) if (typeof o[k] === 'string') s[k] = [...o[k].replace(/[\p{C}]/gu, '')].slice(0, n).join('')
+  for (const k of ['shell', 'second', 'trim', 'key', 'a', 'b', 'x', 'y', 'c', 'z', 'mid', 'side', 'stickA', 'stickB', 'ink', 'led']) if (COLOR.test(o[k])) s[k] = o[k]
+  for (const k of ['shape', 'pattern', 'finish', 'button', 'pad', 'stickL', 'stickR', 'order', 'face', 'pills', 'count', 'sides']) if (WORD.test(o[k])) s[k] = o[k]
+  if (o.home === true) s.home = true
+  for (const [k, n] of [['name', 28], ['la', 3], ['lb', 3], ['lx', 3], ['ly', 3], ['lc', 3], ['lz', 3], ['label', 28]]) if (typeof o[k] === 'string') s[k] = [...o[k].replace(/[\p{C}]/gu, '')].slice(0, n).join('')
   for (const k of ['art', 'logo']) if (typeof o[k] === 'string' && o[k] && inside(path.join(lib.dir, 'media', 'player'), o[k])) s[k] = o[k]
+  return s
+}
+
+// The room and the avatar: colors, words, switches and sliders, nothing else.
+function plainLook(o) {
+  const s = {}
+  for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 60)) if (/^[a-zA-Z0-9]{1,14}$/.test(k) && (COLOR.test(v) || (typeof v === 'string' && WORD.test(v)) || typeof v === 'boolean' || (Number.isFinite(v) && Math.abs(v) < 1000))) s[k] = v
   return s
 }
 
 // ---- requests from the window ----------------------------------------------
 
+// ---- achievements ---------------------------------------------------------------
+
+async function awardsOf(g) {
+  const dir = g.system ? null : await saves.locate(g, roots()), d = g.system ? null : await readDex(g).catch(() => null)
+  const list = await awards.read(g, dir, d || undefined)
+  return { list, fresh: awards.settle(g, list) }
+}
+async function tellAwards(g) {
+  try { const { fresh } = await awardsOf(g); if (fresh.length) send({ type: 'awards', id: g.id, names: fresh.map(a => a.name) }); return fresh.length } catch (e) { console.error('awards', e); return 0 }
+}
+
 const api = {
   state, ...romApi,
+  async awards(id) {
+    const g = lib.game(id), before = g.awards || {}, { list, fresh } = await awardsOf(g)
+    if (fresh.length) commit()
+    return list.map(a => ({ ...a, at: g.awards?.[a.id] || null, fresh: !before[a.id] && !!g.awards?.[a.id] }))
+  },
   async addFolder(dir) {
     if (!dir) {
       const r = await dialog.showOpenDialog(win, { title: 'Choose the folder that holds your games', properties: ['openDirectory'] })
@@ -569,6 +600,8 @@ const api = {
     await fs.writeFile(x.file + '.shelf-tmp', r.a.buf); await fs.writeFile(y.file + '.shelf-tmp', r.b.buf)
     await fs.rename(x.file + '.shelf-tmp', x.file)
     try { await fs.rename(y.file + '.shelf-tmp', y.file) } catch (e) { await writeSave(x.file, x.buf); throw new Error(`Nothing was traded, because ${y.title}'s save could not be written (${e.code})`) }
+    for (const q of [x, y]) q.g.trades = (q.g.trades || 0) + 1
+    commit()
     const say = ({ name, species, evolvedFrom }) => ({ name, species, evolvedFrom })
     return { toA: say(r.a), toB: say(r.b) }
   },
@@ -618,7 +651,8 @@ const api = {
     await backup(g, dir, p.file, 'traded')
     await writeSave(file, await fs.readFile(pendingFile(tid)))
     o.done = [...o.done, tid].slice(-200)
-    await dropPending()
+    g.trades = (g.trades || 0) + 1
+    await dropPending(); commit()
     return p.say
   },
   async netDrop(tid) { if (net_().pending?.tid === tid) await dropPending() },
@@ -787,7 +821,7 @@ const api = {
   revealSprite: (id, rel) => shell.showItemInFolder(sprites.resolve(lib.game(id), rel)),
 
   settings(patch) {
-    const as = { playerName: plainName, player: skinOf, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
+    const as = { playerName: plainName, player: skinOf, room: plainLook, avatar: plainLook, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
     for (const k of Object.keys(DEFAULTS)) if (k in patch && typeof patch[k] === typeof DEFAULTS[k]) lib.data.settings[k] = as[k] ? as[k](patch[k]) : patch[k]
     return commit()
   },
@@ -861,7 +895,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(OK.has(p)))
   session.defaultSession.setPermissionCheckHandler((_w, p) => OK.has(p))
   win = new BrowserWindow({
-    width: 1280, height: 800, minWidth: 760, minHeight: 520, show: false, title: 'Fangame Shelf',
+    width: 1280, height: 800, minWidth: 760, minHeight: 520, show: false, title: NAME,
     autoHideMenuBar: true, backgroundColor: '#0b1416', fullscreen: lib.data.settings.startFullscreen,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, autoplayPolicy: 'no-user-gesture-required' }
   })

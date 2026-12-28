@@ -3,10 +3,10 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { BOX } from './furniture.js'
 import { canvas, texture, rng } from './paint.js'
+import { mesh, std, dpad, stick, setOf, spanOf, label, bean, stackUp, PADS, STICKS, FACES } from './controls.js'
+export { PADS, STICKS, FACES }
 
 const Z = 0.1735 // how far the screen stands out from the middle of the body
-const std = o => new THREE.MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 0.35, clearcoatRoughness: 0.35, envMapIntensity: 0.7, ...o })
-const mesh = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o }
 const rounded = (w, h, r, cx = 0, cy = 0) => { // r: one radius, or one for each corner from the top left, clockwise
   const [a, b, c, d] = Array.isArray(r) ? r : [r, r, r, r], s = new THREE.Shape(), x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h / 2, y1 = cy + h / 2
   s.moveTo(x0 + d, y0); s.lineTo(x1 - c, y0); s.absarc(x1 - c, y0 + c, c, -Math.PI / 2, 0); s.lineTo(x1, y1 - b); s.absarc(x1 - b, y1 - b, b, 0, Math.PI / 2)
@@ -66,15 +66,22 @@ const advance = (W, H) => { // wide, with shoulders that arch over the screen
   s.moveTo(-w + 0.62, h - 0.1); s.bezierCurveTo(-0.9, h + 0.03, 0.9, h + 0.03, w - 0.62, h - 0.1); s.bezierCurveTo(w - 0.2, h - 0.14, w, h - 0.42, w, 0.05); s.bezierCurveTo(w, -h + 0.4, w - 0.12, -h + 0.02, w - 0.62, -h)
   s.bezierCurveTo(1, -h - 0.02, 0.9, -h + 0.1, 0.55, -h + 0.1); s.lineTo(-0.55, -h + 0.1); s.bezierCurveTo(-0.9, -h + 0.1, -1, -h - 0.02, -w + 0.62, -h); s.bezierCurveTo(-w + 0.12, -h + 0.02, -w, -h + 0.4, -w, 0.05); s.bezierCurveTo(-w, h - 0.42, -w + 0.2, h - 0.14, -w + 0.62, h - 0.1); return s
 }
-export const SHAPES = {
-  classic: { name: 'Fangame Shelf', w: 3.12, h: 1.78, body: [wing(3.12, 1.78)], lens: [[0, 0, 2.1, 1.58, 0.13]], screen: [0, 0, 1.84, 1.38], logo: [0, -0.74, 0.86, 0.06], pad: [-1.3, 0.2, 1], ab: { a: [1.39, 0.27], b: [1.2, 0.09] }, pills: [[-1.25, -0.28], [-1.25, -0.42]], grille: [1.18, -0.4, 5], led: [-1.3, 0.6], shoulders: [1.08, 0.885, 0.62] },
-  advance: { name: 'Advance', w: 3.3, h: 1.86, body: [advance(3.3, 1.86)], lens: [[0, 0.06, 2.02, 1.5, [0.22, 0.22, 0.34, 0.34]]], screen: [0, 0.11, 1.8, 1.24], logo: [0, -0.61, 0.95, 0.075], pad: [-1.34, 0.22, 1], ab: { a: [1.45, 0.29], b: [1.23, 0.14] }, pills: [[-1.24, -0.3], [-1.24, -0.45]], grille: [1.2, -0.42, 6], led: [1.44, 0.58], shoulders: [1.0, 0.815, 0.6] },
-  flip: { name: 'Advance SP', w: 2.1, h: 3.86, body: [rounded(2.1, 1.86, [0.2, 0.2, 0.08, 0.08], 0, 1), rounded(2.1, 1.86, [0.08, 0.08, 0.2, 0.2], 0, -1)], hinge: [0, 0, 1.96], lens: [[0, 1.06, 1.88, 1.56, 0.1]], screen: [0, 1.12, 1.72, 1.29], logo: [0, 0.37, 0.8, 0.07], pad: [-0.62, -0.72, 1.25], ab: { a: [0.77, -0.6, 1.2], b: [0.46, -0.78, 1.2] }, pills: [[-0.17, -1.42, 1], [0.17, -1.42, 1]], grille: [-0.12, -0.32, 5, 1], led: [0.94, -0.2], shoulders: [0.72, 0.02, 0.5, true] },
-  dual: { name: 'Dual screen', w: 2.7, h: 3.5, body: [rounded(2.7, 1.66, [0.2, 0.2, 0.08, 0.08], 0, 0.92), rounded(2.7, 1.66, [0.08, 0.08, 0.2, 0.2], 0, -0.92)], hinge: [0, 0, 2.5], lens: [[0, 0.93, 1.78, 1.42, 0.08], [0, -0.93, 1.66, 1.28, 0.06]], screen: [0, 0.93, 1.6, 1.2], second: [0, -0.93, 1.6, 1.2], logo: [-1.115, 0.93, 0.9, 0.09, 1], pad: [-1.09, -0.62, 0.86], ab: { x: [1.09, -0.45, 0.76], a: [1.235, -0.62, 0.76], b: [1.09, -0.79, 0.76], y: [0.945, -0.62, 0.76] }, pills: [[1.09, -1.2, 1], [1.09, -1.36, 1]], grille: [1.02, 0.93, 4, 1], led: [-1.09, -1.36], shoulders: [1.06, -0.12, 0.5, true] },
-  brick: { name: 'Tall classic', w: 2.06, h: 3.34, body: [rounded(2.06, 3.34, [0.12, 0.12, 0.52, 0.12])], lens: [[0, 0.76, 1.78, 1.46, [0.1, 0.1, 0.34, 0.1]]], screen: [0, 0.8, 1.42, 1.26], logo: [0, -0.115, 1.0, 0.1], pad: [-0.58, -0.62, 1.3], ab: { a: [0.76, -0.5, 1.3], b: [0.4, -0.67, 1.3] }, pills: [[-0.22, -1.25, 2], [0.12, -1.25, 2]], grille: [0.56, -1.3, 6], led: [-0.795, 0.95] },
-  slab: { name: 'Wide with grips', w: 3.96, h: 1.72, body: [rounded(2.72, 1.72, 0.05), rounded(0.6, 1.72, [0.34, 0.02, 0.02, 0.34], -1.67, 0), rounded(0.6, 1.72, [0.02, 0.34, 0.34, 0.02], 1.67, 0)], rails: true, lens: [[0, 0, 2.62, 1.62, 0.05]], screen: [0, 0.02, 2.5, 1.46], logo: [0, -0.765, 0.7, 0.05], pad: [-1.67, -0.16, 0.92], stick: [[-1.67, 0.42], [1.67, -0.3]], ab: { x: [1.67, 0.56, 0.72], a: [1.81, 0.42, 0.72], b: [1.67, 0.28, 0.72], y: [1.53, 0.42, 0.72] }, pills: [[-1.56, 0.72, 1], [1.56, 0.72, 1]], led: [-1.67, -0.62], shoulders: [1.67, 0.86, 0.42] }
+const grips = (W, H) => { // two handles to hold, like a home console's controller
+  const s = new THREE.Shape(), w = W / 2, h = H / 2
+  s.moveTo(-w + 0.75, h - 0.08); s.bezierCurveTo(-1, h + 0.02, 1, h + 0.02, w - 0.75, h - 0.08); s.bezierCurveTo(w - 0.28, h - 0.1, w - 0.12, h - 0.45, w - 0.06, 0.1); s.bezierCurveTo(w + 0.03, -h + 0.5, w - 0.04, -h, w - 0.36, -h)
+  s.bezierCurveTo(w - 0.7, -h, w - 0.82, -h + 0.26, w - 1.02, -h + 0.32); s.bezierCurveTo(0.8, -h + 0.2, -0.8, -h + 0.2, -w + 1.02, -h + 0.32); s.bezierCurveTo(-w + 0.82, -h + 0.26, -w + 0.7, -h, -w + 0.36, -h)
+  s.bezierCurveTo(-w + 0.04, -h, -w - 0.03, -h + 0.5, -w + 0.06, 0.1); s.bezierCurveTo(-w + 0.12, h - 0.45, -w + 0.28, h - 0.1, -w + 0.75, h - 0.08); return s
 }
-export const PLAIN = { shape: 'classic', shell: '#5a4a9c', second: '#7d6cc4', trim: '#14151a', key: '#2a2c33', a: '#c2396b', b: '#c2396b', ink: '#c9c3e6', led: '#ff4a35', pattern: 'none', finish: 'gloss', button: 'round', name: 'Fangame Shelf', la: 'A', lb: 'B' }
+export const SHAPES = {
+  classic: { name: 'Classic wing', w: 3.12, h: 1.78, body: [wing(3.12, 1.78)], lens: [[0, 0, 2.1, 1.58, 0.13]], screen: [0, 0, 1.84, 1.38], logo: [0, -0.74, 0.86, 0.06], pad: [-1.3, 0.2, 1], ab: { a: [1.39, 0.27], b: [1.2, 0.09] }, pills: [[-1.25, -0.28], [-1.25, -0.42]], grille: [1.18, -0.4, 5], led: [-1.3, 0.6], zones: [[-1.285, 0.02, 0.43, 1.2], [1.285, 0.02, 0.43, 1.2]], low: [[-0.62, -0.735], [0.62, -0.735]], shoulders: [1.08, 0.885, 0.62] },
+  advance: { name: 'Advance', w: 3.3, h: 1.86, body: [advance(3.3, 1.86)], lens: [[0, 0.06, 2.02, 1.5, [0.22, 0.22, 0.34, 0.34]]], screen: [0, 0.11, 1.8, 1.24], logo: [0, -0.61, 0.95, 0.075], pad: [-1.34, 0.22, 1], ab: { a: [1.45, 0.29], b: [1.23, 0.14] }, pills: [[-1.24, -0.3], [-1.24, -0.45]], grille: [1.2, -0.42, 6], led: [1.44, 0.58], zones: [[-1.33, -0.06, 0.52, 1.32], [1.33, -0.06, 0.52, 1.32]], low: [[-0.72, -0.61], [0.72, -0.61]], shoulders: [1.0, 0.815, 0.6] },
+  flip: { name: 'Advance SP', w: 2.1, h: 3.86, body: [rounded(2.1, 1.86, [0.2, 0.2, 0.08, 0.08], 0, 1), rounded(2.1, 1.86, [0.08, 0.08, 0.2, 0.2], 0, -1)], hinge: [0, 0, 1.96], lens: [[0, 1.06, 1.88, 1.56, 0.1]], screen: [0, 1.12, 1.72, 1.29], logo: [0, 0.37, 0.8, 0.07], pad: [-0.62, -0.72, 1.25], ab: { a: [0.77, -0.6, 1.2], b: [0.46, -0.78, 1.2] }, pills: [[-0.17, -1.42, 1], [0.17, -1.42, 1]], grille: [-0.12, -0.32, 5, 1], led: [0.94, -0.2], zones: [[-0.52, -0.88, 0.86, 1.1], [0.52, -0.88, 0.86, 1.1]], low: [[-0.17, -1.68, 1], [0.17, -1.68, 1]], shoulders: [0.72, 0.02, 0.5, true] },
+  dual: { name: 'Dual screen', w: 2.7, h: 3.5, body: [rounded(2.7, 1.66, [0.2, 0.2, 0.08, 0.08], 0, 0.92), rounded(2.7, 1.66, [0.08, 0.08, 0.2, 0.2], 0, -0.92)], hinge: [0, 0, 2.5], lens: [[0, 0.93, 1.78, 1.42, 0.08], [0, -0.93, 1.66, 1.28, 0.06]], screen: [0, 0.93, 1.6, 1.2], second: [0, -0.93, 1.6, 1.2], logo: [-1.115, 0.93, 0.9, 0.09, 1], pad: [-1.09, -0.62, 0.86], ab: { x: [1.09, -0.45, 0.76], a: [1.235, -0.62, 0.76], b: [1.09, -0.79, 0.76], y: [0.945, -0.62, 0.76] }, pills: [[1.09, -1.2, 1], [1.09, -1.36, 1]], grille: [1.02, 0.93, 4, 1], led: [-1.09, -1.36], zones: [[-1.09, -0.92, 0.46, 1.42], [1.09, -0.92, 0.46, 1.42]], low: [[-0.2, -1.665, 1], [0.2, -1.665, 1]], shoulders: [1.06, -0.12, 0.5, true] },
+  brick: { name: 'Tall classic', w: 2.06, h: 3.34, body: [rounded(2.06, 3.34, [0.12, 0.12, 0.52, 0.12])], lens: [[0, 0.76, 1.78, 1.46, [0.1, 0.1, 0.34, 0.1]]], screen: [0, 0.8, 1.42, 1.26], logo: [0, -0.115, 1.0, 0.1], pad: [-0.58, -0.62, 1.3], ab: { a: [0.76, -0.5, 1.3], b: [0.4, -0.67, 1.3] }, pills: [[-0.22, -1.25, 2], [0.12, -1.25, 2]], grille: [0.56, -1.3, 6], led: [-0.795, 0.95], zones: [[-0.52, -0.73, 0.88, 0.96], [0.52, -0.73, 0.88, 0.96]], low: [[-0.22, -1.4, 2], [0.12, -1.4, 2]] },
+  slab: { name: 'Wide with grips', w: 3.96, h: 1.72, body: [rounded(2.72, 1.72, 0.05), rounded(0.6, 1.72, [0.34, 0.02, 0.02, 0.34], -1.67, 0), rounded(0.6, 1.72, [0.02, 0.34, 0.34, 0.02], 1.67, 0)], rails: true, lens: [[0, 0, 2.62, 1.62, 0.05]], screen: [0, 0.02, 2.5, 1.46], logo: [0, -0.765, 0.7, 0.05], pad: [-1.67, -0.16, 0.92], ab: { x: [1.67, 0.56, 0.72], a: [1.81, 0.42, 0.72], b: [1.67, 0.28, 0.72], y: [1.53, 0.42, 0.72] }, pills: [[-1.56, 0.72, 1], [1.56, 0.72, 1]], led: [-1.67, -0.79], zones: [[-1.67, -0.06, 0.5, 1.4], [1.67, -0.06, 0.5, 1.4]], sticks: 'switch', order: 'stagger', low: [[-1.56, 0.72, 1], [1.56, 0.72, 1]], shoulders: [1.67, 0.86, 0.42] },
+  grips: { name: 'Controller with grips', w: 4.2, h: 2.3, body: [grips(4.2, 2.3)], lens: [[0, 0.14, 2.12, 1.62, 0.16]], screen: [0, 0.16, 1.92, 1.44], logo: [0, -0.78, 0.8, 0.07], pad: [-1.52, 0.42, 1.2], ab: { x: [1.52, 0.6, 1], a: [1.7, 0.42, 1], b: [1.52, 0.24, 1], y: [1.34, 0.42, 1] }, pills: [[-1.2, 0.86, 1], [1.2, 0.86, 1]], low: [[-1.2, 0.86, 1], [1.2, 0.86, 1]], zones: [[-1.5, 0.08, 0.74, 1.36], [1.5, 0.08, 0.74, 1.36]], sticks: 'ps5', led: [0, 1.0], shoulders: [1.5, 1.09, 0.6] }
+}
+export const PLAIN = { shape: 'classic', shell: '#5a4a9c', second: '#7d6cc4', trim: '#14151a', key: '#2a2c33', a: '#c2396b', b: '#c2396b', ink: '#c9c3e6', led: '#ff4a35', pattern: 'none', finish: 'gloss', button: 'round', name: 'Essentials Launcher', la: 'A', lb: 'B', lx: 'X', ly: 'Y', lc: 'C', lz: 'Z', pad: '', stickL: '', stickR: '', order: '', face: '', pills: '', count: '', sides: '', home: false }
 
 // opts: shape, aspect (of the game's picture), both (the game uses two screens), art and logo (loaded pictures)
 export function handheld(font, skin = {}, opts = {}) {
@@ -83,8 +90,7 @@ export function handheld(font, skin = {}, opts = {}) {
   const tx = c => { const t = texture(c); textures.push(t); return t }
   const sheet = tx(wrap(skin, S.w, S.h, opts.art)); sheet.wrapS = sheet.wrapT = THREE.MirroredRepeatWrapping; sheet.repeat.set(1 / S.w, 1 / S.h); sheet.offset.set(0.5, 0.5)
   const clear = skin.finish === 'clear'
-  const shell = std({ map: sheet, ...FINISH[skin.finish] }), deep = std({ color: dark(skin.shell, 0.52), roughness: 0.5 }), black = std({ color: skin.trim, roughness: 0.3, clearcoat: 0.6, envMapIntensity: 0.3 }), key = std({ color: skin.key, roughness: 0.45 }), hot = { a: std({ color: skin.a }), b: std({ color: skin.b }) }
-  hot.x = hot.b; hot.y = hot.a
+  const shell = std({ map: sheet, ...FINISH[skin.finish] }), deep = std({ color: dark(skin.shell, 0.52), roughness: 0.5 }), black = std({ color: skin.trim, roughness: 0.3, clearcoat: 0.6, envMapIntensity: 0.3 }), col = { a: skin.a, b: skin.b, x: skin.x || skin.b, y: skin.y || skin.a, c: skin.c || skin.a, z: skin.z || skin.b }, hot = Object.fromEntries(Object.entries(col).map(([k, c]) => [k, std({ color: c })])), mid = std({ color: skin.mid || skin.key, roughness: 0.45 }), side = std({ color: skin.side || skin.key, roughness: 0.45 })
   S.body.forEach((b, i) => {
     const grip = S.rails && i
     g.add(mesh(slab(b, 0.32, 0.055), S.rails && !i ? black : shell))
@@ -117,23 +123,32 @@ export function handheld(font, skin = {}, opts = {}) {
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(lw, opts.logo ? Math.max(lh * 1.5, 0.09) : lh), new THREE.MeshBasicMaterial({ map: name, transparent: true })); plate.position.set(lx, ly, 0.1756); if (up) plate.rotation.z = Math.PI / 2; g.add(plate)
 
   // Controls
-  const pad = new THREE.Group(), btn = {}, [px, py, ps] = S.pad
-  g.add(mesh(new THREE.CylinderGeometry(0.225 * ps, 0.225 * ps, 0.02, 48).rotateX(Math.PI / 2), deep, px, py, 0.156))
-  pad.add(mesh(new RoundedBoxGeometry(0.115, 0.36, 0.08, 3, 0.02), key), mesh(new RoundedBoxGeometry(0.36, 0.115, 0.08, 3, 0.02), key), mesh(new THREE.SphereGeometry(0.06, 20, 12), deep)); pad.position.set(px, py, 0.185); pad.scale.set(ps, ps, 1); g.add(pad)
-  const outline = (BUTTONS[skin.button] || BUTTONS.round)(), four = !!S.ab.x
-  for (const [n, [bx, by, k = 1]] of Object.entries(S.ab)) {
-    const d = 0.176 * k
-    g.add(mesh(new THREE.CylinderGeometry(d * 0.6, d * 0.6, 0.02, 40).rotateX(Math.PI / 2), deep, bx, by, 0.156))
+  // A shape's own places are used until more is asked of a side than was planned for it.
+  const btn = {}, moves = {}, usual = Object.keys(S.ab).length, count = skin.count || String(usual), plan = skin.face || 'diamond', four = count === '4' || count === '6'
+  const L = skin.stickL || S.sticks || 'none', Q = skin.stickR || S.sticks || 'none', padStyle = PADS[skin.pad] ? skin.pad : 'cross', set = setOf(count, plan), span = spanOf(set), own = L === 'none' && Q === 'none' && count === String(usual) && plan === 'diamond'
+  const DP = 0.46, SK = 0.4, order = skin.order || S.order || 'below'
+  const lay = (zone, stickOn, stickTop, w, h) => { const main = w ? { w, h, main: true } : null, st = stickOn ? { w: SK, h: SK } : null, parts = (stickTop ? [st, main] : [main, st]).filter(Boolean), at = parts.length ? stackUp({ x: zone[0], y: zone[1], w: zone[2], h: zone[3] }, parts) : []; return { main: at[parts.indexOf(main)], stick: at[parts.indexOf(st)] } }
+  const zl = lay(S.zones[0], L !== 'none', order !== 'below', padStyle === 'none' ? 0 : DP, DP), zr = lay(S.zones[1], Q !== 'none', order === 'above', span.w, span.h)
+  if (padStyle !== 'none') {
+    const [x, y, k] = own ? S.pad : [zl.main.x, zl.main.y, zl.main.s], d = dpad(padStyle, skin.key, deep); d.group.position.set(x, y, 0.156); d.group.scale.set(k, k, 1); g.add(d.group); moves.pad = d.move
+  }
+  for (const [n, style, at, c] of [['stickL', L, zl.stick, skin.stickA], ['stickR', Q, zr.stick, skin.stickB]]) if (at) { const d = stick(STICKS[style] ? style : 'switch', c || (style === 'cstick' ? '#e8b92e' : skin.key), deep); d.group.position.set(at.x, at.y, 0.157); d.group.scale.set(at.s, at.s, Math.min(1, at.s)); g.add(d.group); moves[n] = d }
+  const outline = (BUTTONS[skin.button] || BUTTONS.round)(), kidney = bean()
+  for (const [n, spec] of Object.entries(own ? S.ab : set)) {
+    const [bx, by, k = 1, form, turn = 0] = own ? spec : [zr.main.x + (spec[0] - span.x) * zr.main.s, zr.main.y + (spec[1] - span.y) * zr.main.s, spec[2] * zr.main.s, spec[3], spec[4]], d = 0.176 * k
     const cap = new THREE.Group(); cap.position.set(bx, by, 0.185); cap.scale.set(d, d, 1)
-    cap.add(mesh(slab(outline, 0.075, 0.016).translate(0, 0, 0), hot[n]))
-    const word = { a: skin.la, b: skin.lb, x: four ? 'X' : '', y: 'Y' }[n], t = tx(canvas(96, 96, c => { const lum = new THREE.Color(hot[n].color).getHSL({}).l; c.fillStyle = lum > 0.6 ? '#1c1d22d0' : '#ffffffd8'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `600 ${[...word].length > 1 ? 40 : 66}px ${font}`; c.fillText(word, 48, 52, 88) }))
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: t, transparent: true })); m.position.z = 0.0385; cap.add(m)
+    if (form === 'bean') { const o = mesh(slab(kidney, 0.075, 0.016), hot[n]); o.rotation.z = turn; cap.add(o) } else { g.add(mesh(new THREE.CylinderGeometry(d * 0.6, d * 0.6, 0.02, 40).rotateX(Math.PI / 2), deep, bx, by, 0.156)); cap.add(mesh(slab(outline, 0.075, 0.016), hot[n])) }
+    const word = n === 'x' && !four ? '' : String(skin['l' + n] ?? ''), t = label(word, col[n], font); textures.push(t)
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshBasicMaterial({ map: t, transparent: true })); m.position.set(0, 0, 0.0385); cap.add(m)
     btn[n] = cap; g.add(cap)
   }
-  S.pills.forEach(([x, y, kind], i) => { const p = mesh(new THREE.CapsuleGeometry(kind === 1 ? 0.03 : 0.028, kind === 1 ? 0.05 : 0.12, 6, 14).rotateZ(kind === 2 ? -Math.PI / 2 + 0.42 : kind ? Math.PI / 2 : Math.PI / 2 - 0.3), key, x, y, 0.166); btn[i ? 'start' : 'select'] = p; g.add(p) })
-  for (const [x, y] of S.stick || []) { g.add(mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 40).rotateX(Math.PI / 2), deep, x, y, 0.157), mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.1, 24).rotateX(Math.PI / 2), key, x, y, 0.2), mesh(new THREE.CylinderGeometry(0.125, 0.115, 0.04, 36).rotateX(Math.PI / 2), key, x, y, 0.26)) }
-  if (S.grille) { const [x, y, n, holes] = S.grille; for (let i = 0; i < n; i++) { if (holes) for (let j = 0; j < 3; j++) g.add(mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 12).rotateX(Math.PI / 2), deep, x + i * 0.06, y + (j - 1) * 0.06, 0.16)); else g.add(mesh(new THREE.CapsuleGeometry(0.011, n > 5 ? 0.26 : 0.2, 4, 10).rotateZ(-0.35), deep, x + i * 0.065, y + i * 0.022, 0.158)) } }
-  if (S.shoulders) { const [x, y, w, back] = S.shoulders; for (const s of [-1, 1]) { const o = mesh(new RoundedBoxGeometry(w, 0.11, 0.2, 3, 0.04), key, s * x, y - 0.005, back ? -0.13 : -0.02); btn[s < 0 ? 'l' : 'r'] = o; g.add(o) } }
+  const crowd = !own && !!S.low, spots = crowd ? S.low : S.pills
+  const PILL = { round: () => new THREE.CylinderGeometry(0.036, 0.036, 0.05, 26).rotateX(Math.PI / 2), square: () => new RoundedBoxGeometry(0.11, 0.055, 0.045, 3, 0.012), tri: () => new THREE.CylinderGeometry(0.045, 0.045, 0.05, 3).rotateX(Math.PI / 2).rotateZ(-Math.PI / 2) }
+  if (skin.pills !== 'none') spots.forEach(([x, y, kind], i) => { const p = mesh(PILL[skin.pills]?.() || new THREE.CapsuleGeometry(kind === 1 ? 0.03 : 0.028, kind === 1 ? 0.05 : 0.12, 6, 14).rotateZ(kind === 2 ? -Math.PI / 2 + 0.42 : kind || crowd ? Math.PI / 2 : Math.PI / 2 - 0.3), mid, x, y, crowd && S.lens.some(([a, b, w, h]) => Math.abs(x - a) < w / 2 && Math.abs(y - b) < h / 2) ? 0.176 : 0.166); btn[i ? 'start' : 'select'] = p; g.add(p) })
+  const cramped = !own && (Q !== 'none' || Number(count) > 3)
+  if (S.grille && !(cramped && S.grille[0] > 0 && !S.second) ) { const [x, y, n, holes] = S.grille; for (let i = 0; i < n; i++) { if (holes) for (let j = 0; j < 3; j++) g.add(mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 12).rotateX(Math.PI / 2), deep, x + i * 0.06, y + (j - 1) * 0.06, 0.16)); else g.add(mesh(new THREE.CapsuleGeometry(0.011, n > 5 ? 0.26 : 0.2, 4, 10).rotateZ(-0.35), deep, x + i * 0.065, y + i * 0.022, 0.158)) } }
+  if (S.shoulders && skin.sides !== '0') { const [x, y, w, back] = S.shoulders; for (const s of [-1, 1]) { const o = mesh(new RoundedBoxGeometry(w, 0.11, 0.2, 3, 0.04), side, s * x, y - 0.005, back ? -0.13 : -0.02); btn[s < 0 ? 'l' : 'r'] = o; g.add(o); if (skin.sides === '4') g.add(mesh(new RoundedBoxGeometry(w * 0.82, 0.19, 0.2, 3, 0.06), side, s * x, y + 0.03, back ? -0.34 : -0.235)) } }
+  if (skin.home) { const y = S.logo[4] ? -S.h / 2 + 0.085 : S.logo[1], x = S.logo[4] ? 0 : S.logo[0] + S.logo[2] / 2 + 0.07, glow = new THREE.MeshStandardMaterial({ color: skin.led, emissive: skin.led, emissiveIntensity: 1.1 }); g.add(mesh(new THREE.TorusGeometry(0.036, 0.006, 8, 32), glow, x, y, 0.177), mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.03, 30).rotateX(Math.PI / 2), mid, x, y, 0.172)) }
   const led = new THREE.MeshStandardMaterial({ color: dark(skin.led, 0.2), emissive: skin.led, emissiveIntensity: 0 }); g.add(mesh(new THREE.SphereGeometry(0.026, 18, 12), led, ...S.led, 0.158 + (S.lens.some(([x, y, w, h]) => Math.abs(S.led[0] - x) < w / 2 && Math.abs(S.led[1] - y) < h / 2) ? 0.014 : 0)))
   const slotY = S.h / 2; g.add(mesh(new THREE.BoxGeometry(1.08, 0.025, 0.17), new THREE.MeshBasicMaterial({ color: '#050507' }), 0, slotY + 0.001, -0.05))
 
@@ -163,7 +178,9 @@ export function handheld(font, skin = {}, opts = {}) {
   const tilt = { up: [-0.13, 0], down: [0.13, 0], left: [0, -0.13], right: [0, 0.13] }, on = new Set()
   function press(k, down) {
     down ? on.add(k) : on.delete(k)
-    pad.rotation.set(0, 0, 0); for (const d in tilt) if (on.has(d)) { pad.rotation.x += tilt[d][0]; pad.rotation.y += tilt[d][1] }
+    let tx = 0, ty = 0; for (const d in tilt) if (on.has(d)) { tx += tilt[d][0]; ty += tilt[d][1] }
+    moves.pad?.rotation.set(tx, ty, 0)
+    if (moves.stickL && (!moves.pad || opts.analog)) { const m = moves.stickL; if (m.slide) m.move.position.set(ty * 0.35, -tx * 0.35, 0); else m.move.rotation.set(tx * 2.4, ty * 2.4, 0) }
     if (btn[k]) { btn[k].userData.z ??= btn[k].position.z; btn[k].position.z = btn[k].userData.z - (down ? 0.024 : 0) }
   }
   const dispose = () => { textures.forEach(t => t.dispose()); g.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.() }) }

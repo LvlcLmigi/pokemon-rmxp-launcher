@@ -85,7 +85,8 @@ function rows() {
   return list.map(g => `<button class="slot ${g.missing ? 'gone' : ''}" data-act="open" data-id="${g.id}" data-key="g${g.id}" aria-label="${esc(g.title)}">${
     g.running ? '<span class="tag">Playing now</span>' : g.missing ? '<span class="tag">Missing</span>' : g.favorite ? '<span class="tag fav">Favorite</span>' : ''}${threeD ? '' : flatBox(g)}<span class="plate">${esc(g.title)}</span></button>`).join('')
 }
-function placeSlots(rects) {
+function placeSlots(rects, me) {
+  const m = $('#me'); if (m) { m.hidden = !me; if (me) m.style.cssText = `transform:translate(${me[0]}px,${me[1]}px);width:${me[2]}px;height:${me[3]}px` }
   for (const [id, x, y, w, h] of rects) { const e = slot(id); if (e) e.style.cssText = `transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px);width:${w.toFixed(1)}px;height:${h.toFixed(1)}px` }
   const n = $('#cases'); if (n) n.innerHTML = Room.cases > 1 ? `<button data-act="caseLeft" ${Room.at ? '' : 'disabled'} tabindex="-1" aria-label="Previous bookcase">‹</button><span>Bookcase ${Room.at + 1} of ${Room.cases}</span><button data-act="caseRight" ${Room.at < Room.cases - 1 ? '' : 'disabled'} tabindex="-1" aria-label="Next bookcase">›</button>` : ''
 }
@@ -95,17 +96,17 @@ function furnish() {
   if (!threeD) return
   const list = visibleGames().map(forRoom)
   if (V.id && V.page !== 'shelf' && !list.some(g => g.id === V.id) && game()) list.push(forRoom(game()))
-  const key = JSON.stringify([list, S.settings.wall, S.settings.headingFont, S.settings.bodyFont, S.fonts])
+  const s = S.settings, key = JSON.stringify([list, s.wall, s.room, s.avatar, s.clock, s.dayMinutes, S.settings.headingFont, S.settings.bodyFont, S.fonts])
   if (key === roomKey) return
   roomKey = key
   const { headingFont: h, bodyFont: b, wall } = S.settings
-  Room.setGames(list, { wall, fonts: { head: `"${h}", Fredoka, sans-serif`, body: `"${b}", Figtree, sans-serif` }, onMove: placeSlots })
+  Room.setGames(list, { wall, room: s.room, person: s.avatar, clock: s.clock, minutes: s.dayMinutes, fonts: { head: `"${h}", Fredoka, sans-serif`, body: `"${b}", Figtree, sans-serif` }, onMove: placeSlots })
 }
 
 const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`
 
 function shelfPage() {
-  return `<div class="shelfpage"><div class="top"><h1>Fangame Shelf</h1>${S.games.length ? `
+  return `<div class="shelfpage"><div class="top"><h1>Pokemon Essentials Launcher</h1>${S.games.length ? `
     <input id="q" type="search" placeholder="Search" aria-label="Search games" value="${esc(V.q)}" data-key="q">
     <select id="only" aria-label="Show" data-key="only">${opt('', 'All games', V.only)}${opt('fav', 'Favorites', V.only)}${STATUS.slice(1).map(s => opt(s, s, V.only)).join('')}</select>
     <select id="sort" aria-label="Sort" data-key="sort">${opt('recent', 'Last played', V.sort)}${opt('name', 'Name', V.sort)}${opt('time', 'Time played', V.sort)}${opt('added', 'Newest here', V.sort)}</select>
@@ -113,8 +114,9 @@ function shelfPage() {
     <button data-act="lookupAll" data-key="lk">Find info</button>
     <button data-act="addGames" data-key="add">Add games</button>` : ''}
     <button data-act="skins" data-key="skins">Handheld</button>
+    <button data-act="room" data-key="room">Room</button>
     <button data-act="settings" data-key="set">Settings</button></div>
-    <div class="wall" data-scroll="wall">${rows()}</div><div id="cases"></div></div>`
+    <div class="wall" data-scroll="wall">${rows()}</div><div id="cases"></div>${threeD ? '<button id="me" data-act="avatar" data-key="me" aria-label="Your avatar"><span class="plate">Change your avatar</span></button>' : ''}</div>`
 }
 
 const TABS = { about: 'About', saves: 'Saves', sprites: 'Other graphics', edit: 'Edit' }
@@ -125,8 +127,8 @@ function gamePage(g) {
   return `<main class="paper" data-scroll="paper${V.tab}"><div class="crumb"><button data-act="back" data-key="back">Put it back</button><button data-act="favorite" data-key="fav" aria-pressed="${!!g.favorite}">Favorite</button><button data-act="gameFolder" data-key="gf">Folder</button></div>
     <h1>${esc(g.title)}</h1>
     <p class="sub">${[sys && esc(sys.name), g.developer && `By ${esc(g.developer)}`, esc(g.status), `${time(g.playSeconds)}${g.playSeconds < 60 ? ' played' : ' of play'}`, g.lastPlayed ? `last played ${day(g.lastPlayed)}` : ''].filter(Boolean).join(', ')}</p>
-    <div class="hero"><button class="play" data-act="play" data-key="play" ${g.running || g.missing || need ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
-    ${sys ? '' : `<button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button><button class="dexbtn" data-act="openLink" data-key="linkbtn" ${g.missing ? 'disabled' : ''}><i class="swap" aria-hidden="true">⇄</i>Trade</button>`}</div>
+    <div class="hero ${sys ? 'few' : ''}"><button class="play" data-act="play" data-key="play" ${g.running || g.missing || need ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
+    ${sys ? '' : `<button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button><button class="dexbtn" data-act="openLink" data-key="linkbtn" ${g.missing ? 'disabled' : ''}><i class="swap" aria-hidden="true">⇄</i>Trade</button>`}<button class="dexbtn" data-act="openBadges" data-key="bdg"><i class="medal"></i>Badges</button></div>
     ${sys?.app ? `<p class="sub" style="margin-top:.9rem">${esc(sys.name)} games play in ${esc(sys.app.name)}, a free emulator that you install yourself. ${need ? 'Get it, then choose its program here.' : 'Its window is shown on the handheld\'s screen.'}</p><div class="bar">${need ? `<button data-act="emuSite" data-key="es">Get ${esc(sys.app.name)}</button>` : ''}<button ${need ? 'class="red"' : ''} data-act="emuPick" data-key="ep">${need ? 'Choose its program' : `Change the ${esc(sys.app.name)} program`}</button></div>` : ''}
     <div class="tabs" role="tablist">${tabs.map(([k, v]) => `<button role="tab" aria-selected="${V.tab === k}" data-act="tab" data-tab="${k}" data-key="t${k}">${v}</button>`).join('')}</div>
     ${{ about, saves: savesTab, sprites: spritesTab, edit }[V.tab](g)}</main>`
@@ -171,7 +173,7 @@ function savesTab(g) {
     const n = s.info
     if (!n) return `<div class="save"><h3>${esc(s.file)}</h3><p class="facts">This save can't be read (${esc(s.error)}), but you can still back it up.</p><div class="bar"><button data-act="saveBackup" data-i="${i}" data-key="sb${i}">Back up</button></div></div>`
     return `<div class="save"><h3>${esc(n.name || s.file)}</h3><div class="facts"><span>${esc(s.file)}</span><span>Saved ${moment(s.mtime)}</span>${n.seconds != null ? `<span>${time(n.seconds)} played</span>` : ''}${n.mapName ? `<span>${esc(n.mapName)}</span>` : ''}<span>${plural(n.badges, 'badge')}</span>${n.money != null ? `<span>$${n.money.toLocaleString()}</span>` : ''}</div>
-    <div class="party">${n.party.map(p => `<div class="mon"><i>${p.icon ? `<img src="${media(p.icon)}" alt="">` : ''}</i><div><b>${esc(p.egg ? 'Egg' : p.name || monName(p))}</b><span>${[p.level && `Lv. ${p.level}`, p.name && !p.egg && monName(p), p.shiny && 'Shiny'].filter(Boolean).map(esc).join(', ')}</span></div></div>`).join('')}</div>
+    <div class="party">${n.party.map(p => `<div class="mon"><i>${p.icon ? `<img data-anim src="${media(p.icon)}" alt="">` : ''}</i><div><b>${esc(p.egg ? 'Egg' : p.name || monName(p))}</b><span>${[p.level && `Lv. ${p.level}`, p.name && !p.egg && monName(p), p.shiny && 'Shiny'].filter(Boolean).map(esc).join(', ')}</span></div></div>`).join('')}</div>
     <div class="bar" style="margin:0"><button data-act="saveEdit" data-i="${i}" data-key="se${i}">Edit</button><button data-act="saveBackup" data-i="${i}" data-key="sb${i}">Back up</button><button data-act="saveExport" data-i="${i}" data-key="sx${i}">Export</button><button data-act="saveDelete" data-i="${i}" data-key="sd${i}">Delete</button></div></div>`
   }).join('')
   return `${d.dir ? cards || '<p class="sub">The save folder is empty.</p>' : '<p class="sub">No saves found yet. They show up after you save in the game, or you can point to the folder yourself.</p>'}
@@ -188,7 +190,7 @@ function dexState() {
   return e => (has(owned, e) ? 2 : has(seen, e) ? 1 : 0)
 }
 const crop = p => (p.cell ? ` style="object-view-box:xywh(${p.cell.x}px ${p.cell.y}px ${p.cell.size}px ${p.cell.size}px)"` : '')
-const art = (p, more = 'loading="lazy"') => `<img ${more} src="${dexPic(p)}"${crop(p)} alt="">`
+const art = (p, more = 'loading="lazy"') => `<img ${more} ${p.cell ? '' : 'data-anim'} src="${dexPic(p)}"${crop(p)} alt="">`
 const dexPic = p => (p.packed ? `shelf://packed/${V.id}/${encodeURIComponent(p.packed)}` : media(p.path, spriteVersion))
 function dexGrid(g) {
   if (V.dexShow === 'fused') return fusedGrid()
@@ -219,7 +221,7 @@ function dexDetail(g) {
   }
   const packed = e.pics.some(p => p.packed)
   return `<h2>${esc(e.name)}</h2><p>No. ${e.num}. ${s === 2 ? 'Caught' : s ? 'Seen, not caught' : 'Not seen yet'}.</p>${packed ? '<p>This game keeps its sprites in a packed file, so they can be viewed but not replaced.</p>' : ''}
-  <div class="variants">${e.pics.map((p, i) => `<figure><div class="frame">${art(p, 'loading="lazy" data-strip')}</div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed ? '' : `<button data-act="swap" data-i="${i}" data-key="sw${i}">Replace</button>${p.changed ? `<button data-act="unswap" data-i="${i}" data-key="us${i}">Put original back</button>` : ''}<button data-act="takeOut" data-i="${i}" data-key="to${i}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}`
+  <div class="variants">${e.pics.map((p, i) => `<figure><div class="frame">${art(p)}</div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed ? '' : `<button data-act="swap" data-i="${i}" data-key="sw${i}">Replace</button>${p.changed ? `<button data-act="unswap" data-i="${i}" data-key="us${i}">Put original back</button>` : ''}<button data-act="takeOut" data-i="${i}" data-key="to${i}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}`
 }
 
 function drawDex() {
@@ -357,7 +359,7 @@ function settingsPage() {
   <div class="sample"><h3>Pokémon Harbor Light</h3><p>A quiet town, a missing lighthouse keeper, and 120 Pokémon to find.</p></div>
   <div class="bar"><button data-act="importFont" data-key="if">Add a font file</button>${systemFonts ? '' : '<button data-act="localFonts" data-key="lf">Show fonts on this computer</button>'}<button data-act="resetFonts" data-key="rf">Reset fonts</button></div>
   ${S.fonts.length ? `<div class="lines">${S.fonts.map((f, i) => `<div><span>${esc(f.name)}</span><button data-act="removeFont" data-i="${i}" data-key="xf${i}">Remove</button></div>`).join('')}</div>` : ''}
-  <h2>Room</h2><div class="walls">${Object.entries(WALLS).map(([k, v]) => `<button data-wall="${k}" data-act="wall" data-key="w${k}" aria-pressed="${s.wall === k}" aria-label="${v}"><span>${v}</span></button>`).join('')}</div>
+  <h2>Room</h2><div class="bar"><button data-act="room" data-key="room2">Change the room</button><button data-act="avatar" data-key="av2">Change your avatar</button></div>
   <label style="margin-top:1.1rem">Menu background<select data-set="glass" id="set-glass" data-key="glass">${[[10, 'Almost clear'], [24, 'See-through'], [48, 'Darker'], [85, 'Nearly solid']].map(([n, l]) => `<option value="${n}" ${n === s.glass ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>Graphics<select data-set="graphics" id="set-graphics" data-key="graphics">${opt('high', 'Full', s.graphics)}${opt('light', 'Lighter, for slower computers', s.graphics)}</select></label>
   ${check('motion', 'Animations')}${check('sounds', 'Sounds')}
@@ -372,7 +374,7 @@ function settingsPage() {
   <h2>Library folder</h2><p class="sub">Archives are unpacked here, and games you move go here.</p><p style="margin-top:.5rem"><code>${esc(S.installDir)}</code></p><div class="bar"><button data-act="pickInstallDir" data-key="pid">Change</button><button data-act="openInstallDir" data-key="oid">Open it</button></div>
   <h2>Folders to check for games</h2><div class="lines">${S.folders.map((f, i) => `<div><code>${esc(f)}</code><button data-act="dropFolder" data-i="${i}" data-key="df${i}">Forget</button></div>`).join('')}</div>
   <div class="bar"><button data-act="addFolder" data-key="add">Add a folder</button>${S.folders.length ? '<button data-act="rescan" data-key="rs">Check for new games</button>' : ''}</div>
-  <h2>Add to Steam</h2><ol><li>In Steam, open the Games menu and choose "Add a Non-Steam Game to My Library".</li><li>Tick Fangame Shelf in the list, or press Browse and pick the file below.</li><li>Press "Add Selected Programs".</li></ol>
+  <h2>Add to Steam</h2><ol><li>In Steam, open the Games menu and choose "Add a Non-Steam Game to My Library".</li><li>Tick Pokemon Essentials Launcher in the list, or press Browse and pick the file below.</li><li>Press "Add Selected Programs".</li></ol>
   <p><code>${esc(S.exe)}</code></p><div class="bar"><button data-act="copyExe" data-key="ce">Copy the path</button><button data-act="showExe" data-key="sh">Show the file</button></div>
   <h2>Controller and keyboard</h2><p class="sub">Move with the stick, D-pad or arrow keys. A or Enter opens, B or Escape goes back, Start plays the open game. Drag the box or use the right stick to turn it, and scroll to zoom. On the shelf, scrolling moves to the next bookcase. F11 toggles full screen.</p><p class="sub" style="margin-top:.6rem">ROMs start with the arrow keys, Z for A, X for B, A for X, S for Y, Q and E for L and R, Enter for Start and V for Select. Change them with "Set buttons" while you play. On a controller, hold Start and Select for a second to take the cartridge out.</p></div></main>`
 }
@@ -395,19 +397,21 @@ function setHTML(el, html) { // leave a part alone when nothing in it changed
   }
   return true
 }
+const SIDE = ['game', 'settings', 'skin', 'room', 'avatar'] // pages with a menu at the right
 const slot = id => shelfEl.querySelector(`.slot[data-id="${id}"]`)
 function render() {
   dress()
-  if (V.page === 'game' && !game()) { V.page = 'shelf'; V.dex = false; dexEl.hidden = true }
+  if (V.page === 'game' && !game()) { V.page = 'shelf'; V.dex = V.badges = false; dexEl.hidden = badgesEl.hidden = true }
   const g = V.page === 'game' ? game() : null
   setHTML(shelfEl, shelfPage())
-  furnish(); if (threeD) placeSlots(Room.rects())
-  setHTML(stage, g ? stagePage(g) : V.page === 'skin' && threeD ? '<div class="hands"><button data-act="straight" data-key="straight">Straighten</button></div>' : '')
-  if (['game', 'settings', 'skin'].includes(V.page)) setHTML(panel, g ? gamePage(g) : V.page === 'skin' ? skinPage() : settingsPage())
-  if (V.page === 'skin') showSkin(); else if (shownSkin) hideSkin()
+  furnish(); if (threeD) placeSlots(Room.rects(), Room.personRect())
+  setHTML(stage, g ? stagePage(g) : ['skin', 'avatar'].includes(V.page) && threeD ? '<div class="hands"><button data-act="straight" data-key="straight">Straighten</button></div>' : '')
+  if (SIDE.includes(V.page)) setHTML(panel, g ? gamePage(g) : { skin: skinPage, room: roomPage, avatar: avatarPage, settings: settingsPage }[V.page]())
+  if (V.page !== 'skin' && shownSkin) hideSkin(); if (V.page !== 'avatar' && shownMe) hideMe()
+  if (V.page === 'skin') showSkin(); if (V.page === 'avatar') showMe()
   app.dataset.page = V.page
-  shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !['game', 'settings', 'skin'].includes(V.page) || V.dex || V.link; stage.inert = !['game', 'skin'].includes(V.page) || V.dex || V.link
-  drawDex(); drawLink()
+  shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !SIDE.includes(V.page) || V.dex || V.link || V.badges; stage.inert = !['game', 'skin', 'avatar'].includes(V.page) || V.dex || V.link || V.badges
+  drawDex(); drawLink(); drawAwards()
 }
 
 // Do not wipe a half-written form when something changes in the background.
@@ -561,12 +565,14 @@ const act = {
   async back() {
     const id = V.id, was = V.page
     if (was === 'game') { app.dataset.page = 'leaving'; if (threeD) await Room.putBack() } else Room.haze(0)
+    if (was === 'room') Room.aside(0)
+    if (was === 'avatar' && V.back === 'room') { V.back = ''; Room.aside(1); return go('room') }
     if (was === 'skin' && V.from === 'settings') { V.from = ''; Room.haze(0.8); return go('settings') }
     go('shelf')
-    ;(was === 'game' ? slot(id) : app.querySelector(was === 'skin' ? '[data-key=skins]' : '[data-key=set]'))?.focus({ preventScroll: true })
+    ;(was === 'game' ? slot(id) : app.querySelector({ skin: '[data-key=skins]', room: '[data-key=room]', avatar: '#me' }[was] || '[data-key=set]'))?.focus({ preventScroll: true })
   },
   async open(d) {
-    dexData = saveData = folderData = spriteData = fusedList = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '', dex: false, dexSel: null, fuse: null, link: false }); shown.clear(); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0
+    dexData = saveData = folderData = spriteData = fusedList = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '', dex: false, badges: false, dexSel: null, fuse: null, link: false }); shown.clear(); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0
     go('game', { id: d.id, tab: 'about' }); app.querySelector('.play')?.focus({ preventScroll: true })
     if (threeD) { share(); await Room.take(d.id) }
   },
@@ -580,7 +586,7 @@ const act = {
     }
   },
   play: () => (isRom(game()) || (threeD && S.settings.playIn === 'handheld') ? playInside() : call('launch', V.id)),
-  ...playActs, ...skinActs,
+  ...playActs, ...skinActs, ...roomActs, ...badgeActs,
   emuSite: d => call('emulatorSite', d.app || system(game()).app.id), emuPick: d => call('pickEmulator', d.app || system(game()).app.id),
   async romBackup() { await call('romBackup', V.id); toast('Backed up'); loadSaves() },
   async romExport() { if (await call('romExport', V.id)) toast('Exported') },
@@ -664,7 +670,7 @@ app.addEventListener('click', async e => {
 })
 app.addEventListener('input', e => {
   if (e.target.dataset.net && e.target.type !== 'checkbox') return netInput(e.target)
-  if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows(); parts.delete('shelf'); furnish(); if (threeD) placeSlots(Room.rects()) }
+  if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows(); parts.delete('shelf'); furnish(); if (threeD) placeSlots(Room.rects(), Room.personRect()) }
   if (e.target.id === 'dexFind') { V.dexFind = e.target.value; setHTML($('#dexGrid'), dexGrid(game())) }
   if (e.target.id === 'find') { V.find = e.target.value; V.limit = 120; render() }
   if (e.target.closest('#editForm')) dirty = true
@@ -675,7 +681,7 @@ app.addEventListener('change', e => {
   if (t.dataset.net) return netChange(t).catch(() => {})
   if (['sort', 'only', 'dexShow', 'dexSave'].includes(t.id)) { V[t.id] = t.value; render() }
   if (t.dataset.set === 'graphics') toast('The new graphics setting is used the next time the shelf opens')
-  if (t.dataset.set) call('settings', { [t.dataset.set]: t.type === 'checkbox' ? t.checked : ['textScale', 'glass'].includes(t.dataset.set) ? Number(t.value) : t.value }).catch(() => {})
+  if (t.dataset.set) call('settings', { [t.dataset.set]: t.type === 'checkbox' ? t.checked : ['textScale', 'glass', 'dayMinutes'].includes(t.dataset.set) ? Number(t.value) : t.value }).catch(() => {})
 })
 app.addEventListener('submit', async e => {
   e.preventDefault()
@@ -690,7 +696,7 @@ addEventListener('drop', e => {
   e.preventDefault()
   document.body.classList.remove('drop')
   const paths = [...e.dataTransfer.files].map(shelf.pathOf).filter(Boolean)
-  if (paths.length && !dlg.open) { if (V.dex || V.link || V.page === 'playing') return; if (V.page !== 'shelf') { Room.drop(); Room.relax(); go('shelf') }; takeIn(paths).catch(() => {}) }
+  if (paths.length && !dlg.open) { if (V.dex || V.badges || V.link || V.page === 'playing') return; if (V.page !== 'shelf') { Room.drop(); Room.relax(); Room.aside(0); go('shelf') }; takeIn(paths).catch(() => {}) }
 })
 let sizing
 addEventListener('resize', () => { clearTimeout(sizing); sizing = setTimeout(() => { if (V.page === 'playing') seatAgain(false); else share() }, 80) })
@@ -716,7 +722,7 @@ function move(dx, dy) {
   }
   best?.focus(); best?.scrollIntoView({ block: 'nearest' })
 }
-function back() { if (dlg.open) dlg.close(''); else if (V.dex) closeDex(); else if (V.link) closeLink(); else if (V.page === 'playing') { if (V.view === 'full' && seat?.state === 'on') setPlayView(smaller()); else takeCart() } else if (V.page !== 'shelf' && !busy.has('back')) { busy.add('back'); act.back().finally(() => busy.delete('back')) } }
+function back() { if (dlg.open) dlg.close(''); else if (V.dex) closeDex(); else if (V.badges) closeBadges(); else if (V.link) closeLink(); else if (V.page === 'playing') { if (V.view === 'full' && seat?.state === 'on') setPlayView(smaller()); else takeCart() } else if (V.page !== 'shelf' && !busy.has('back')) { busy.add('back'); act.back().finally(() => busy.delete('back')) } }
 addEventListener('keydown', e => {
   if (e.key === 'F11') { e.preventDefault(); if (V.page === 'playing') { if (seat?.state === 'on') act.viewFull() } else call('fullscreen'); return }
   const t = document.activeElement
@@ -745,18 +751,19 @@ function pad(now) {
   }
   const [x, y, rx = 0, ry = 0] = g.axes
   if (g.buttons.some(q => q.pressed)) padding = true
-  if (V.page === 'game' && !V.dex && !V.link && Math.hypot(rx, ry) > 0.2) Room.spin(rx * 0.07, ry * 0.05)
+  if (V.page === 'game' && !V.dex && !V.badges && !V.link && Math.hypot(rx, ry) > 0.2) Room.spin(rx * 0.07, ry * 0.05)
   hit('l', b(14) || x < -0.6, () => move(-1, 0), true); hit('r', b(15) || x > 0.6, () => move(1, 0), true)
   hit('u', b(12) || y < -0.6, () => move(0, -1), true); hit('d', b(13) || y > 0.6, () => move(0, 1), true)
   hit('a', b(0), () => { const t = document.activeElement; if (t.tagName === 'SELECT') { t.selectedIndex = (t.selectedIndex + 1) % t.options.length; t.dispatchEvent(new Event('change', { bubbles: true })) } else t.click() })
   hit('b', b(1), back)
-  hit('s', b(9), () => { if (V.page === 'game' && !V.dex && !V.link && !dlg.open) $('.play')?.click() })
+  hit('s', b(9), () => { if (V.page === 'game' && !V.dex && !V.badges && !V.link && !dlg.open) $('.play')?.click() })
 }
 requestAnimationFrame(pad)
 
 // Your head moves a little with the pointer, and the box can be turned by hand.
-const share = () => { if (V.page === 'skin') { shownSkin = ''; return showSkin() } return Room.settle(V.page === 'game' ? panel.offsetWidth / innerWidth : 0) }
+const share = () => { if (V.page === 'skin') { shownSkin = ''; return showSkin() } if (V.page === 'avatar') { shownMe = ''; return showMe() } return Room.settle(V.page === 'game' ? panel.offsetWidth / innerWidth : 0) }
 addEventListener('pointermove', e => { if (V.page !== 'playing') Room.leanTo(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight * 2 - 1)) })
+shelfEl.addEventListener('pointerover', e => { if (e.target.closest('#me')) Room.wave() })
 shelfEl.addEventListener('pointerover', e => Room.focus(e.target.closest('.slot')?.dataset.id || null))
 shelfEl.addEventListener('focusin', e => { if (e.target.matches('.slot')) Room.focus(e.target.dataset.id, true) })
 shelfEl.addEventListener('focusout', () => Room.focus(null))
@@ -773,20 +780,13 @@ const letGo = e => { if (!grab) return; Room.hold(false); if (grab.far < 0.04 &&
 stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercancel', letGo)
 stage.addEventListener('wheel', e => Room.zoom(e.deltaY < 0 ? 1.08 : 1 / 1.08), { passive: true })
 
-// Sprite strips (one frame after another, as EBDX uses) play as an animation.
-app.addEventListener('load', e => {
-  const i = e.target
-  if (i.tagName !== 'IMG' || !('strip' in i.dataset)) return
-  const n = Math.round(i.naturalWidth / i.naturalHeight)
-  if (n > 2 && Math.abs(i.naturalWidth - n * i.naturalHeight) < 2) { i.style.setProperty('--n', n); i.style.setProperty('--t', `${Math.min(6, n * 0.06)}s`); i.classList.add('strip') }
-}, true)
-
 shelf.on(m => {
   if (seat && m.id === seat.id) {
     if (m.type === 'seat') { seat.found = m; if (seat.ready && !seat.leaving) sit() }
     if (m.type === 'closed') { seat.gone = true; if (seat.ready) cartOut() }
   }
   if (m.type === 'state') { S = m.state; refresh() }
+  if (m.type === 'awards') { toast(m.names.length > 2 ? `${m.names.length} new badges for ${S.games.find(g => g.id === m.id)?.title}` : `New badge: ${m.names.join(' and ')}`); Room.chime() }
   if (m.type === 'screen' && !m.full && seat?.state === 'on' && V.view === 'full') setPlayView(smaller())
   if (m.type === 'closing') { if (seat?.frame) seat.leaving = true; (seat?.frame ? unplug(seat) : Promise.resolve()).finally(() => call('quit', true)) }
   if (m.type === 'progress') { const p = $('#progress'); p.hidden = !m.text; p.textContent = m.text || ''

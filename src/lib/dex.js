@@ -5,6 +5,7 @@ const M = require('./marshal')
 const saves = require('./saves')
 const { pack, packedFile, dataFile } = require('./gamefiles')
 const D = require('./gamedata')
+const finder = require('./finder')
 
 // v19 and later keep every species as an object in species.dat.
 function fromSpecies(buf) {
@@ -94,28 +95,19 @@ async function pictures(game) {
   return out
 }
 
-// Games that keep sprites somewhere of their own: any folder whose pictures are
-// mostly named after this game's Pokemon counts.
-async function elsewhere(game, known, taken) {
+// Every other picture of the game, for the ones that keep sprites somewhere of their own.
+async function others(game, taken) {
   const root = path.join(game.dir, 'Graphics'), out = []
   const walk = async (dir, depth) => {
-    const all = await fs.readdir(path.join(root, dir), { withFileTypes: true }).catch(() => [])
-    const pics = all.filter(e => e.isFile() && /\.(png|gif)$/i.test(e.name) && !taken.has(`${dir}/${e.name}`))
-    const likely = /front|back|battler|pok[eé]mon|sprite|icon|shiny/i.test(dir) && !/trainer|item|tile|anim|egg|foot|shadow/i.test(dir)
-    const hits = dir ? pics.map(e => [e, plainName(e.name, known, likely)]).filter(h => h[1]) : []
-    if (hits.length >= 5 && hits.length > pics.length / 2) {
-      for (const [e, h] of hits) out.push({ rel: `${dir}/${e.name}`, path: path.join(root, dir, e.name), hit: { key: h.key, label: `${/back/i.test(dir) ? 'Back' : /icon/i.test(dir) ? 'Icon' : 'Front'}${/shiny/i.test(dir) ? ', shiny' : ''}${h.extra ? `, ${h.extra}` : ''}, ${dir.split('/').at(-1)}` } })
+    for (const e of await fs.readdir(path.join(root, dir), { withFileTypes: true }).catch(() => [])) {
+      const rel = dir ? `${dir}/${e.name}` : e.name
+      if (e.isDirectory()) { if (depth) await walk(rel, depth - 1) } else if (/\.(png|gif)$/i.test(e.name) && !taken.has(rel)) out.push({ rel, path: path.join(root, rel) })
     }
-    if (depth) for (const e of all) if (e.isDirectory()) await walk(dir ? `${dir}/${e.name}` : e.name, depth - 1)
   }
-  await walk('', 4)
+  await walk('', 6)
+  const p = await pack(game), have = new Set(out.map(o => o.rel.toLowerCase()))
+  for (const e of p?.map.values() || []) { const m = e.name.match(/^Graphics\/(.+\.(?:png|gif))$/i); if (m && !taken.has(m[1]) && !have.has(m[1].toLowerCase())) out.push({ rel: m[1], packed: e.name }) }
   return out
-}
-function plainName(file, known, numbers) {
-  const m = file.replace(/\.\w+$/, '').match(/^(\d{3,4}|[A-Z][A-Z0-9_]*?)(?:_(\d+|shiny|female|shadow))?$/i)
-  if (!m || (/^\d/.test(m[1]) && !numbers)) return null
-  const key = known.get(/^\d/.test(m[1]) ? String(Number(m[1])) : m[1].toUpperCase())
-  return key ? { key, extra: /^\d+$/.test(m[2] || '') ? `form ${m[2]}` : m[2] || '' } : null
 }
 
 const NEW = { front: 'Front', 'front shiny': 'Front, shiny', back: 'Back', 'back shiny': 'Back, shiny', icons: 'Icon', 'icons shiny': 'Icon, shiny' }
@@ -136,12 +128,13 @@ function identify(rel, known) {
     const kind = rest.length > 1 && NEW[rest[0].toLowerCase()]
     if (!kind) return null
     let id = base, extra = []
-    while (!known.has(id.toUpperCase())) {
+    const plain = () => known.get(id.toUpperCase()) ?? (/^\d+$/.test(id) ? known.get(String(Number(id))) : undefined) // 001 is number 1
+    while (!plain()) {
       const m = id.match(/^(.+)_([^_]+)$/)
       if (!m) return null
       id = m[1]; extra.unshift(/^\d+$/.test(m[2]) ? `form ${m[2]}` : m[2])
     }
-    return { key: known.get(id.toUpperCase()), label: [kind, ...extra].join(', ') }
+    return { key: plain(), label: [kind, ...extra].join(', ') }
   }
   let b = base, icon = false
   if (/^icons$/i.test(top)) { if (!/^icon/i.test(b)) return null; b = b.slice(4); icon = true }
@@ -187,6 +180,7 @@ const order = l => ['Front', 'Back', 'Icon'].findIndex(k => l.startsWith(k)) * 1
 function arrange(e) {
   e.pics.sort((a, b) => order(a.label) - order(b.label) || a.label.localeCompare(b.label, undefined, { numeric: true }))
   e.main = e.pics.findIndex(p => /^Front(, EBDX)?$/.test(p.label))
+  if (e.main < 0) e.main = e.pics.findIndex(p => /^Front(?!.*shiny)/.test(p.label))
   if (e.main < 0) e.main = e.pics.length ? 0 : -1
   return e
 }
@@ -204,7 +198,7 @@ async function read(game, saveDir, originals) {
     const dir = path.posix.dirname(p.rel)
     if (!changedIn.has(dir)) changedIn.set(dir, new Set(await fs.readdir(path.join(originals, dir)).catch(() => [])))
     taken.add(p.rel)
-    by.get(hit.key).pics.push({ rel: p.rel, path: p.path, packed: p.packed, label: hit.label, changed: changedIn.get(dir).has(path.posix.basename(p.rel)) })
+    by.get(hit.key).pics.push({ rel: p.rel, path: p.path, packed: p.packed, label: hit.label, where: hit.where, changed: changedIn.get(dir).has(path.posix.basename(p.rel)) })
   }
   for (const p of await pictures(game)) {
     if (fused && /^Battlers\//i.test(p.rel)) continue
@@ -216,8 +210,11 @@ async function read(game, saveDir, originals) {
     const F = (await D.load(game)).fusion
     for (const e of by.values()) for (const p of await fusion.basePics(game, F, e.num)) await put(p, { key: e.key, label: p.label }).then(() => Object.assign(by.get(e.key).pics.at(-1), { cell: p.cell }))
     extra.fusion = { max: F.max }
-  } else if (![...by.values()].some(e => e.pics.some(p => p.label.startsWith('Front')))) {
-    for (const p of await elsewhere(game, known, taken)) await put(p, p.hit)
+  } else if ([...by.values()].some(e => !e.pics.some(p => /^Front/.test(p.label)))) {
+    // Some Pokemon have no full picture yet, so look for it everywhere else in the game.
+    const has = new Map([...by.values()].map(e => [e.key, new Set(e.pics.map(p => p.label.split(',')[0]))]))
+    for (const p of await finder.find(await others(game, taken), list)) if (!has.get(p.hit.key).has(p.hit.kind)) await put(p, { key: p.hit.key, label: p.hit.label, where: p.hit.where })
+    for (const e of by.values()) { const n = {}; for (const p of e.pics) n[p.label] = (n[p.label] || 0) + 1; for (const p of e.pics) if (n[p.label] > 1 && p.where) p.label += `, ${p.where}` }
   }
   for (const e of by.values()) arrange(e)
   const files = []
