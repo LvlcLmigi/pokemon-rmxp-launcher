@@ -29,6 +29,8 @@ jobs:
         continue-on-error: true
       - run: node test/online.js
         timeout-minutes: 5
+      - run: node test/online.js --roms
+        timeout-minutes: 5
       - run: node test/online.js --public
         timeout-minutes: 5
         continue-on-error: true

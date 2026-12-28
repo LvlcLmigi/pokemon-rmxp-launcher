@@ -1,7 +1,8 @@
 'use strict'
 // Two running copies of the launcher trade with each other: a normal trade, a
 // trade cut off at the worst moment, and one refused. `--public` uses the real
-// public meeting points in place of a relay on this computer.
+// public meeting points in place of a relay on this computer, and `--roms` lets two
+// ROMs trade in place of two RPG Maker games.
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const fs = require('fs')
@@ -10,9 +11,11 @@ const path = require('path')
 const { execFileSync } = require('child_process')
 const T = require('../src/lib/trade')
 const D = require('../src/lib/gamedata')
+const R = require('../src/lib/romsaves')
+const K = require('./make-saves')
 const relay = require('./relay')
 
-const real = process.argv.includes('--public'), win = process.platform === 'win32'
+const real = process.argv.includes('--public'), carts = process.argv.includes('--roms'), win = process.platform === 'win32'
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'online-'))
 const setUp = (who, game) => {
   const root = path.join(work, who), dir = path.join(root, game), data = path.join(root, 'data')
@@ -22,7 +25,14 @@ const setUp = (who, game) => {
   fs.writeFileSync(path.join(data, 'library.json'), JSON.stringify({ version: 1, folders: [], fonts: [], settings: { motion: false, sounds: false, graphics: 'light' }, games: [{ id: who, title: `Pokemon ${who}`, dir, exe: path.join(dir, 'Game.exe'), saveDir: dir, shots: [], added: 1, playSeconds: 0, sessions: 0 }] }))
   return { who, dir, data, file: path.join(dir, 'Game.rxdata') }
 }
-const party = async s => { const d = await D.load({ dir: s.dir }); return T.view(T.open(fs.readFileSync(s.file)), d).party.map(m => m.species) }
+const cartridge = async (who, i) => { // Ana has a stand-in for Emerald, Bo one for Red
+  const root = path.join(work, who), data = path.join(root, 'data'), file = path.join(data, 'roms', who, 'game.sav'), { mon, gba } = K
+  const exe = require('./make-roms').named(root)[i], [game, list] = [['E', ['PIKACHU', 'EEVEE', 'MEW']], ['RD', ['SQUIRTLE', 'CUBONE', 'JYNX']]][i]
+  fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, await R.blank({ game, save: i ? undefined : gba('E').toString('base64'), party: list.map(x => mon(x)), box: [mon('ABRA')] }))
+  fs.writeFileSync(path.join(data, 'library.json'), JSON.stringify({ version: 1, folders: [], fonts: [], settings: { motion: false, sounds: false, graphics: 'light', onlineLookup: false }, games: [{ id: who, ...(await require('../src/lib/roms').inspect(exe)), title: `Pokemon ${who}`, shots: [], added: 1, playSeconds: 0, sessions: 0 }] }))
+  return { who, data, file }
+}
+const party = async s => { if (carts) return (await R.view(fs.readFileSync(s.file))).party.map(m => m.species);  const d = await D.load({ dir: s.dir }); return T.view(T.open(fs.readFileSync(s.file)), d).party.map(m => m.species) }
 
 ;(async () => {
   const r = real ? null : await relay()
@@ -39,7 +49,7 @@ const party = async s => { const d = await D.load({ dir: s.dir }); return T.view
     await p.evaluate(() => { act.openOnline() }); await p.waitForFunction(() => N.me && document.querySelector('#link').dataset.phase === 'on')
     return Object.assign(s, { app, p })
   }
-  const [a, b] = await Promise.all([start(setUp('Ana', 'new')), start(setUp('Bo', 'old'))])
+  const [a, b] = await Promise.all([start(carts ? await cartridge('Ana', 0) : setUp('Ana', 'new')), start(carts ? await cartridge('Bo', 1) : setUp('Bo', 'old'))])
   const both = f => Promise.all([a, b].map(f))
   const bar = s => s.p.textContent('#linkBar')
   const meet = async () => {

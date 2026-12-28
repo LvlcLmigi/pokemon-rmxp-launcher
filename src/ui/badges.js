@@ -48,7 +48,7 @@ const CASE_HTML = g => { const F = family(g), t = tone(g), lid = badge(g, { id: 
     <div class="well"><i class="wall upp"></i><i class="wall lft"></i><i class="wall rgt"></i><i class="wall low"></i><div class="floor told"><div id="awardInfo"></div><div id="awardFoot"></div></div></div>
     <i class="rim t"></i><i class="rim b"></i><i class="rim l"></i><i class="rim r"></i><i class="rim m"></i>${[1, 2, 3, 4].map(n => `<i class="corner c${n}"></i>`).join('')}</div>
   <div class="caselid">${sides('back', 'left', 'right')}<div class="well"><i class="wall upp"></i><i class="wall lft"></i><i class="wall rgt"></i><div class="floor lining"><div id="awardHead"></div></div></div>
-    <i class="rim t"></i><i class="rim b"></i><i class="rim l"></i><i class="rim r"></i><i class="hinge one"></i><i class="hinge two"></i>
+    <i class="rim t"></i><i class="rim b"></i><i class="rim l"></i><i class="rim r"></i><i class="hinge h1"></i><i class="hinge h2"></i>
     <div class="over">${[1, 2, 3, 4].map(n => `<i class="corner c${n}"></i>`).join('')}<b>${esc(g.title)}</b>${lid}</div></div></div>` }
 const hiddenAward = (g, a) => a.secret && !g.spoilers && !a.at
 function drawAwards() {
