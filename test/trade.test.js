@@ -118,3 +118,13 @@ test('finds EBDX sprites, and folders with their own layout', async () => {
   const o = (await dex.read({ dir }, null, root)).entries
   assert.deepEqual(o[2].pics.map(p => p.rel), ['Monsters/Sprites Front/003.png'])
 })
+
+test('data files that a game scrambles with its own key are read', async () => {
+  const dir = path.join(root, 'scrambled'), key = [0x11, 0x22, 0x33, 7, 250]
+  fs.cpSync(path.join(root, 'new'), dir, { recursive: true })
+  fs.mkdirSync(path.join(dir, 'Data/Scripts'), { recursive: true })
+  for (let i = 0; i < 22; i++) fs.writeFileSync(path.join(dir, `Data/Scripts/${i}.rb`), i ? '# nothing' : `module Encryption\n  ENCRYPTION_KEY = [0x11, 0x22, 0x33,\n    7, 0xFA]\nend\n`)
+  for (const f of ['species', 'items', 'moves', 'abilities']) { const p = path.join(dir, `Data/${f}.dat`); fs.writeFileSync(p, fs.readFileSync(p).map((b, i) => b ^ key[i % 5])) }
+  const d = await D.load({ dir })
+  assert.equal(d.species.get('SPOONCAT').name, 'Spooncat'); assert.ok(d.items.has('IRONCOAT'))
+})

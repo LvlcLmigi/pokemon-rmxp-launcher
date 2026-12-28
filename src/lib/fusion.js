@@ -46,8 +46,8 @@ async function names(game, rel) { // remembers a folder for a moment, since a Po
 
 async function basePics(game, F, num) {
   const out = []
-  if (num > F.max) {
-    const n = F.special.get(num)
+  const n = F.special.get(num)
+  if (n) {
     for (const dir of ['Battlers/special', 'Battlers/Special']) {
       if (n && !out.length && (await names(game, dir)).has(`${n}.png`)) out.push({ rel: `${dir}/${n}.png`, label: 'Front' })
     }

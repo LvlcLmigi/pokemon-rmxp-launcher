@@ -24,8 +24,32 @@ async function packedFile(game, name) {
   const e = p?.map.get(name.toLowerCase())
   return e && e.size < 5e7 ? rgssad.extract(p.file, e) : null
 }
-async function dataFile(game, name) {
+async function rawFile(game, name) {
   try { return await fs.readFile(path.join(game.dir, 'Data', name)) } catch { return packedFile(game, `Data/${name}`) }
+}
+
+// Newer Infinite Fusion releases scramble their data files with a repeating key
+// that sits in the game's own scripts. The key is read from the game each time.
+const isRuby = b => b.length > 2 && b[0] === 4 && b[1] === 8
+const keys = new Map()
+function scrambleKey(game) {
+  const old = keys.get(game.dir)
+  if (old && Date.now() - old.at < 60000) return old.key
+  const key = scripts(game).then(src => {
+    const nums = src.match(/\bENCRYPTION_KEY\s*=\s*\[([^\]]+)\]/)?.[1].match(/0x[0-9a-f]+|\d+/gi)?.map(Number)
+    return nums?.every(n => n < 256) ? Buffer.from(nums) : null
+  }).catch(() => null)
+  keys.set(game.dir, { at: Date.now(), key })
+  return key
+}
+async function dataFile(game, name) {
+  const b = await rawFile(game, name)
+  if (!b || isRuby(b) || !/\.dat$/i.test(name)) return b
+  const key = await scrambleKey(game)
+  if (!key || (b[0] ^ key[0]) !== 4 || (b[1] ^ key[1 % key.length]) !== 8) return b
+  const out = Buffer.allocUnsafe(b.length)
+  for (let i = 0; i < b.length; i++) out[i] = b[i] ^ key[i % key.length]
+  return out
 }
 const exists = p => fs.access(p).then(() => true, () => false)
 
