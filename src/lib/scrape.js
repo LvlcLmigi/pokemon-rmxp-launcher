@@ -30,7 +30,7 @@ function extract() {
 
   // Encyclopedias: the opening paragraphs say what the game is, without captions and notices.
   if (post.matches('.mw-parser-output')) {
-    const first = [...post.querySelectorAll(':scope > p')].map(p => clean(p.innerText.replace(/\[(\d+|[a-z])\]/g, ''))).filter(t => t.length > 60).slice(0, 2).join('\n\n')
+    const first = [...post.querySelectorAll('p')].filter(p => !p.closest('table, figure, aside, .hatnote, .thumb')).map(p => clean(p.innerText.replace(/\[(\d+|[a-z])\]/g, ''))).filter(t => t.length > 60).slice(0, 2).join('\n\n')
     if (first) synopsis = first.slice(0, 1500)
   }
   const seen = new Set()

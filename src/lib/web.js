@@ -6,6 +6,7 @@ const path = require('path')
 const { extract } = require('./scrape')
 const { imageExt } = require('./library')
 
+const CHECKING = /just a moment|attention required|security service|malicious bots|verif(y|ying|ication).{0,20}human|checking your browser|enable javascript and cookies/i
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const isWeb = u => { try { return /^https?:$/.test(new URL(u).protocol) } catch { return false } }
 
@@ -32,19 +33,22 @@ async function withPage(fn) {
       return await Promise.race([w.webContents.mainFrame.executeJavaScript(`(${script})()`), late])
     } finally { clearTimeout(timer) }
   }
-  try { return await fn(open) } finally { w.destroy() }
+  const again = script => w.webContents.mainFrame.executeJavaScript(`(${script})()`)
+  try { return await fn(open, again) } finally { w.destroy() }
 }
 
 // Reads one page for each job, one after another. onPage gets what was found there.
 async function read(jobs, onStart, onPage) {
   const failed = []
-  if (jobs.length) await withPage(async open => {
+  if (jobs.length) await withPage(async (open, again) => {
     for (const [i, j] of jobs.entries()) {
       onStart?.(j)
       let page = null
       for (const url of j.urls.length > 1 ? j.urls : [j.urls[0], j.urls[0]]) { // a single page gets a second chance
         page = await open(url, extract).catch(() => null)
-        if (page && (page.synopsis || page.images.length) && !/^(just a moment|access denied|attention required|403|404|error)/i.test(page.title)) break
+        // Some sites look at every new visitor for a few seconds before they show the page.
+        for (let n = 0; n < 4 && page && CHECKING.test(page.title + page.synopsis); n++) { await wait(3000); page = await again(extract).catch(() => null) }
+        if (page && (page.synopsis || page.images.length) && !CHECKING.test(page.title + page.synopsis) && !/^(40\d|50\d|error|page not found|access denied)/i.test(page.title)) break
         page = null; await wait(2000)
       }
       if (page) await onPage(j, page); else failed.push(j)

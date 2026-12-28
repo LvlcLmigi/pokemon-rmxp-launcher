@@ -1,6 +1,9 @@
 name: Check catalogue links
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Words of the games to check
   push:
     branches: [main]
     paths: [catalogue/known.json]
@@ -19,3 +22,5 @@ jobs:
       - run: npm ci
       - run: npx electron tools/check-links.js
         shell: bash
+        env:
+          ONLY: ${{ inputs.only }}

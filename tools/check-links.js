@@ -1,22 +1,18 @@
 'use strict'
-// Opens each page named in catalogue/known.json and says what the launcher would find there.
-// Run with Electron: npx electron tools/check-links.js [file]
-const { app, BrowserWindow } = require('electron')
-const fs = require('fs')
-const path = require('path')
-const { extract } = require('../src/lib/scrape')
+// Opens each page named in catalogue/known.json the way the launcher does, and says what it found there.
+// Run with Electron: npx electron tools/check-links.js. ONLY=words looks at the games with those words.
+const { app } = require('electron')
+const web = require('../src/lib/web')
+const { games } = require('../catalogue/known.json')
 app.on('window-all-closed', () => {})
 app.whenReady().then(async () => {
-  const { games } = JSON.parse(fs.readFileSync(process.argv.find(a => a.endsWith('.json')) || path.join(__dirname, '../catalogue/known.json'), 'utf8'))
-  let bad = 0
-  for (const u of [...new Set(games.flatMap(g => [g.u, ...g.m || []]))]) {
-    const w = new BrowserWindow({ show: false, width: 1100, height: 900 }); w.webContents.setAudioMuted(true)
-    let code = 0; w.webContents.on('did-navigate', (_e, _u, c) => { code = c })
-    await Promise.race([w.loadURL(u).catch(() => {}), new Promise(r => setTimeout(r, 20000))]); await new Promise(r => setTimeout(r, 1500))
-    const r = code === 200 && await w.webContents.executeJavaScript(`(${extract})()`).catch(() => null)
-    if (!r) bad++
-    console.log(code, u, r ? JSON.stringify([r.title.slice(0, 50), r.synopsis.length, r.images.length, r.synopsis.slice(0, 70)]) : 'NOTHING')
-    w.destroy()
-  }
-  console.log(bad, 'could not be read'); app.exit(0)
+  const only = new RegExp(process.env.ONLY || '.', 'i'), seen = new Set(), jobs = []
+  for (const g of games) for (const u of only.test(g.t) ? [g.u, ...g.m || []] : []) if (!seen.has(u)) { seen.add(u); jobs.push({ urls: [u] }) }
+  const failed = await web.read(jobs, null, async (j, p) => {
+    let picture = 'no pictures'
+    if (p.images[0]) try { const d = await web.download(p.images[0].url, p.url); picture = `${p.images.length} pictures, first ${d.data.length} bytes` } catch (e) { picture = `${p.images.length} pictures, first failed: ${e.message} ${p.images[0].url}` }
+    console.log('ok', p.url, JSON.stringify([p.title.slice(0, 50), p.synopsis.length, p.synopsis.slice(0, 80)]), picture)
+  })
+  for (const j of failed) console.log('NOTHING', j.urls[0])
+  console.log(jobs.length - failed.length, 'of', jobs.length, 'pages could be read'); app.exit(0)
 })
