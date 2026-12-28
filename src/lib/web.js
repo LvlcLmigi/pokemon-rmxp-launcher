@@ -26,8 +26,10 @@ async function withPage(fn) {
     let timer
     const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error('The page took too long to load')), 25000) })
     try {
-      await Promise.race([w.loadURL(url), late])
-      return await Promise.race([w.webContents.executeJavaScript(`(${script})()`), late])
+      // Slow advertisements must not hold up a page whose text has arrived.
+      const ready = new Promise(r => w.webContents.once('dom-ready', r))
+      await Promise.race([w.loadURL(url), ready.then(() => wait(9000)), late])
+      return await Promise.race([w.webContents.mainFrame.executeJavaScript(`(${script})()`), late])
     } finally { clearTimeout(timer) }
   }
   try { return await fn(open) } finally { w.destroy() }

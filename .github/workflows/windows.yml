@@ -20,6 +20,9 @@ jobs:
       - run: npm test
       - run: npm run dist
       - run: npm run smoke
+      - run: node test/lookup.js
+        timeout-minutes: 5
+        continue-on-error: true
       - run: node test/online.js
         timeout-minutes: 5
       - run: node test/online.js --public

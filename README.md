@@ -1,19 +1,39 @@
 # Fangame Shelf
 
-A 3D game room and launcher for RPG Maker XP games made with Pokémon Essentials. Windows, 64-bit.
+A 3D game room and launcher for RPG Maker XP games made with Pokémon Essentials, and for Pokémon ROMs you already have. Windows, 64-bit.
 
 ## What it does
 
 - **Shelf:** a bookcase in a room. It holds up to 72 games: boxes start large, and shrink as the shelves fill up. Every game gets a wide cartridge box made from its own title picture. Pick one up, turn it around, read the back.
 - **Play:** the box opens, the cartridge goes into a handheld, and the real game runs in the handheld's screen.
+- **ROMs:** add your own ROM files and play them on the handheld. Each system has its own cartridge or disc, and saves, backups, quick saves, speed-up and your own key setup work for all of the built-in ones.
+- **Your handheld:** six shapes, ready-made skins, colours, patterns, finishes, your own picture, a name or logo, and button shapes and labels.
+- **Full screen:** the game fills the screen, and the buttons fade away until you point at them. F11 or Escape goes back.
 - **Add games:** drop a `.zip`, `.rar` or `.7z` on the window and it is unpacked into your library folder. Folders you already have can be moved in or left where they are.
 - **Pokédex:** silhouettes for unseen Pokémon, sprites and names for seen ones, a ball for caught ones, and a spoiler mode. Sprites are replaced here, and originals are kept. EBDX sprite folders are read too.
 - **Fusion lab:** for Pokémon Infinite Fusion, pick a head and a body to see the fusion with its drawings, types, stats and abilities, and add a drawing of your own.
 - **Trading:** swap Pokémon between the saves of two games, if both games have the species. Trade evolutions happen, and both saves are backed up first.
 - **Online trading:** open a trade room and send its code, or add friends by code. Each player picks a game, a save and a Pokémon, both games are checked, and both agree before anything is written.
 - **Saves:** view, back up, restore, import, export, and edit names, money and happiness. A backup is made before each session and each edit.
-- **Info lookup:** matches titles on Eevee Expo for a synopsis and pictures, or lets you open any page and take them from there.
+- **Game list:** new games are matched against a list of known games, by title, folder and file names. If there is doubt you are asked "Is this your game?", and then a synopsis and pictures come from that game's own page. For anything not on the list, open any page and take them from there.
 - **Settings:** fonts (bundled, your own files, or installed ones), room colours, graphics quality, where games play, library folder.
+
+## Systems
+
+| ROMs | Plays | File types |
+| --- | --- | --- |
+| Game Boy, Game Boy Color | built in (Gambatte) | `.gb` `.gbc` |
+| Game Boy Advance | built in (mGBA) | `.gba` |
+| Nintendo DS | built in (melonDS), both screens, touch with the mouse | `.nds` |
+| Nintendo 64 | built in (Mupen64Plus-Next) | `.n64` `.z64` `.v64` |
+| Nintendo 3DS | in [Azahar](https://azahar-emu.org/), installed by you | `.3ds` `.cci` `.cxi` `.3dsx` |
+| GameCube, Wii | in [Dolphin](https://dolphin-emu.org/), installed by you | `.iso` `.gcm` `.rvz` `.gcz` `.ciso` `.wbfs` |
+
+No ROMs are included, and the launcher does not download any. The Pokédex, save editing and trading are for RPG Maker games only.
+
+## The game list
+
+`catalogue/` holds names and web addresses, nothing else. `known.json` is written by hand, and `expo.json` is read from Eevee Expo's lists once a week by a job on GitHub. The launcher fetches the newest list from this repository about once a week, so it grows without a new version. To add a game, add a line to `known.json`: `t` is its title, `a` its other names, and `u` its page. With "Look up new games online" turned off in Settings, nothing is fetched.
 
 ## Add it to Steam
 
@@ -32,6 +52,7 @@ There is no server of our own. Players find each other through free public meeti
 
 ## Limits
 
+- RPG Maker games with one fixed window size stay that size in full screen too. Many can grow by pressing Alt+Enter in the game.
 - A game that switches to full screen by itself plays there instead of in the handheld. A game with one fixed window size keeps it, and the handheld fits round it.
 - Traded Pokémon lose moves and held items that the other game does not have. You are told before the trade.
 - Shadow Pokémon, and forms the other game does not have, cannot be traded.
@@ -53,4 +74,4 @@ Every push builds the installer and runs both sets of checks on Windows. The ins
 
 `src/lib` reads and changes game files, `src/main.js` is the only place that touches the system, `src/room` is the 3D room and `src/net` finds other players (both bundled into `src/ui` by `npm run build`), and `src/ui` is the window. Personal data (library, backups, original sprites) lives in `%APPDATA%\Fangame Shelf`, outside the repository.
 
-The room is drawn with [three.js](https://threejs.org) and Windows calls go through [Koffi](https://koffi.dev) (both MIT). Online trading uses Trystero (MIT). Unpacking uses [7-Zip](https://www.7-zip.org) (LGPL, with the unRAR restriction). Bundled fonts are under the SIL Open Font License. No game files are included. Pokémon belongs to its owners, and this project is not affiliated with them.
+The room is drawn with [three.js](https://threejs.org) and Windows calls go through [Koffi](https://koffi.dev) (both MIT). Online trading uses Trystero (MIT). ROMs run in [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) (GPL-3.0) with cores from [Gambatte](https://github.com/libretro/gambatte-libretro) (GPL-2.0), [mGBA](https://github.com/libretro/mgba) (MPL-2.0), [melonDS](https://github.com/libretro/melonDS) (GPL-3.0) and [Mupen64Plus-Next](https://github.com/libretro/mupen64plus-libretro-nx) (GPL-2.0). They are separate programs in their own files, unchanged, and each core carries its licence. Unpacking uses [7-Zip](https://www.7-zip.org) (LGPL, with the unRAR restriction). Bundled fonts are under the SIL Open Font License. No game files are included. Pokémon belongs to its owners, and this project is not affiliated with them.

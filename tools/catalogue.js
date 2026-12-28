@@ -17,9 +17,11 @@ async function open(url, script) {
   w.webContents.setAudioMuted(true)
   let code = 0; w.webContents.on('did-navigate', (_e, _u, c) => { code = c })
   try {
-    await Promise.race([w.loadURL(url), wait(40000).then(() => { throw new Error('too slow') })]).catch(e => { if (!code) throw e })
+    // The text is there long before every picture and advertisement is.
+    const ready = new Promise(r => w.webContents.once('dom-ready', r))
+    await Promise.race([w.loadURL(url).catch(e => { if (!code) throw e }), ready.then(() => wait(1500)), wait(40000).then(() => { throw new Error('too slow') })])
     if (code >= 400) throw Object.assign(new Error(`answered ${code}`), { code })
-    return await w.webContents.executeJavaScript(`(${script})()`)
+    return await w.webContents.mainFrame.executeJavaScript(`(${script})()`)
   } finally { w.destroy() }
 }
 const patient = async (url, script) => { for (let i = 0; ; i++) { try { return await open(url, script) } catch (e) { console.log(url, e.message); if (e.code === 404 || i === 2) return null; await wait(15000 * (i + 1)) } } }
@@ -35,11 +37,12 @@ app.whenReady().then(async () => {
   try { old = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch {}
   const robots = await patient(SITE + '/robots.txt', 'function () { return document.body.innerText }'), no = barred(robots); console.log(robots)
   const byUrl = new Map(old.games.map(g => [g.u, g]))
+  const until = Date.now() + 17 * 6e4 // whatever is left waits for next week's run
   let read = 0
   for (const list of LISTS) {
     if (no(list)) { console.log('not allowed', list); continue }
     let pages = 1
-    for (let p = 1; p <= pages && p <= 60; p++) {
+    for (let p = 1; p <= pages && p <= 60 && Date.now() < until; p++) {
       const r = await patient(SITE + list + (p === 1 ? '' : `page-${p}`), extractListing)
       if (!r) continue
       read++; pages = Math.max(pages, r.pages)
