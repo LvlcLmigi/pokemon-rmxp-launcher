@@ -27,7 +27,9 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
   const p = await app.firstWindow()
   p.setDefaultTimeout(120000)
   const errors = []
-  p.on('pageerror', e => errors.push(e.message))
+  p.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack) })
+  p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('page:', m.text().slice(0, 300)) })
+  app.process().stderr.on('data', d => { const t = String(d).trim(); if (!/gpu|DevTools|viz/i.test(t)) console.log('app:', t.slice(0, 400)) })
   const shot = n => p.screenshot({ path: path.join(out, `${n}.png`) })
   // The whole desktop, since a game's window is not part of the page.
   const desktop = n => execFileSync('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save('${path.join(out, `${n}.png`)}')`])
@@ -97,5 +99,11 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     fs.copyFileSync(g.shots[0], path.join(out, 'captured.png'))
     assert.deepEqual(errors, [])
     console.log('smoke test passed')
-  } catch (e) { await shot('failed'); console.error(e); process.exitCode = 1 } finally { await app.close() }
+  } catch (e) {
+    console.error(e)
+    console.log('state', await p.evaluate(() => JSON.stringify({ page: V.page, seat, busy: Room.busy, device: Room.device, calm: Room.isCalm(), toast: document.querySelector('#toast').textContent, running: game()?.running, settings: S.settings })).catch(x => x.message))
+    console.log('seats', JSON.stringify(await report().catch(x => x.message)))
+    desktop('failed-desktop'); await shot('failed').catch(() => {})
+     process.exitCode = 1
+  } finally { await app.close() }
 })()
