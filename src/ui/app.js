@@ -55,7 +55,7 @@ function dress() {
   }
   r.style.setProperty('--head', JSON.stringify(s.headingFont))
   r.style.setProperty('--body', JSON.stringify(s.bodyFont))
-  r.style.setProperty('--scale', s.textScale / 100)
+  r.style.setProperty('--scale', s.textScale / 100); r.style.setProperty('--glass', `rgba(6,8,11,${Math.min(90, Math.max(0, s.glass)) / 100})`)
   document.body.dataset.wall = s.wall
   const calm = !s.motion || matchMedia('(prefers-reduced-motion: reduce)').matches
   document.body.classList.toggle('calm', calm); document.body.classList.toggle('flat', !threeD)
@@ -345,7 +345,8 @@ function settingsPage() {
   <div class="bar"><button data-act="importFont" data-key="if">Add a font file</button>${systemFonts ? '' : '<button data-act="localFonts" data-key="lf">Show fonts on this computer</button>'}<button data-act="resetFonts" data-key="rf">Reset fonts</button></div>
   ${S.fonts.length ? `<div class="lines">${S.fonts.map((f, i) => `<div><span>${esc(f.name)}</span><button data-act="removeFont" data-i="${i}" data-key="xf${i}">Remove</button></div>`).join('')}</div>` : ''}
   <h2>Room</h2><div class="walls">${Object.entries(WALLS).map(([k, v]) => `<button data-wall="${k}" data-act="wall" data-key="w${k}" aria-pressed="${s.wall === k}" aria-label="${v}"><span>${v}</span></button>`).join('')}</div>
-  <label style="margin-top:1.1rem">Graphics<select data-set="graphics" id="set-graphics" data-key="graphics">${opt('high', 'Full', s.graphics)}${opt('light', 'Lighter, for slower computers', s.graphics)}</select></label>
+  <label style="margin-top:1.1rem">Menu background<select data-set="glass" id="set-glass" data-key="glass">${[[10, 'Almost clear'], [24, 'See-through'], [48, 'Darker'], [85, 'Nearly solid']].map(([n, l]) => `<option value="${n}" ${n === s.glass ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  <label>Graphics<select data-set="graphics" id="set-graphics" data-key="graphics">${opt('high', 'Full', s.graphics)}${opt('light', 'Lighter, for slower computers', s.graphics)}</select></label>
   ${check('motion', 'Animations')}${check('sounds', 'Sounds')}
   <h2>Playing</h2><label>Games play<select data-set="playIn" id="set-playIn" data-key="playIn">${opt('handheld', 'Inside the handheld', s.playIn)}${opt('window', 'In their own window', s.playIn)}</select></label>
   <label>When a game starts in its own window<select data-set="onLaunch" id="set-onLaunch" data-key="onLaunch">${opt('minimize', 'Minimize the shelf, and bring it back after', s.onLaunch)}${opt('stay', 'Leave the shelf open', s.onLaunch)}</select></label>
@@ -644,7 +645,7 @@ app.addEventListener('change', e => {
   if (t.dataset.net) return netChange(t).catch(() => {})
   if (['sort', 'only', 'dexShow', 'dexSave'].includes(t.id)) { V[t.id] = t.value; render() }
   if (t.dataset.set === 'graphics') toast('The new graphics setting is used the next time the shelf opens')
-  if (t.dataset.set) call('settings', { [t.dataset.set]: t.type === 'checkbox' ? t.checked : t.dataset.set === 'textScale' ? Number(t.value) : t.value }).catch(() => {})
+  if (t.dataset.set) call('settings', { [t.dataset.set]: t.type === 'checkbox' ? t.checked : ['textScale', 'glass'].includes(t.dataset.set) ? Number(t.value) : t.value }).catch(() => {})
 })
 app.addEventListener('submit', async e => {
   e.preventDefault()

@@ -7,7 +7,7 @@ const DEFAULTS = {
   headingFont: 'Fredoka', bodyFont: 'Figtree', textScale: 100,
   wall: 'lagoon', playIn: 'handheld', onLaunch: 'minimize', motion: true, sounds: true, graphics: 'high',
   startFullscreen: false, backupBeforePlay: true, installDir: '', onlineLookup: true,
-  playerName: '', friendsOnline: false
+  glass: 24, playerName: '', friendsOnline: false
 }
 
 class Library {

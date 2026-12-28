@@ -10,7 +10,7 @@
 @font-face{font-family:"Pixelify Sans";font-weight:600;src:url(fonts/pixelify-sans-latin-600-normal.woff2)}
 
 /* smoked glass over a room */
-:root{--glass:rgba(6,8,11,.36);--glass2:rgba(255,255,255,.08);--paper:transparent;--card:rgba(255,255,255,.07);--ink:#f3f1ec;--soft:#d2d4d7;--line:rgba(255,255,255,.16);--red:#d8402f;--red2:#b52f20;--field:rgba(0,0,0,.26);--on:#fff;--solid:#15181c;
+:root{--glass:rgba(6,8,11,.24);--glass2:rgba(255,255,255,.08);--paper:transparent;--card:rgba(255,255,255,.07);--ink:#f3f1ec;--soft:#d2d4d7;--line:rgba(255,255,255,.16);--red:#d8402f;--red2:#b52f20;--field:rgba(0,0,0,.26);--on:#fff;--solid:#15181c;
 --head:Fredoka;--body:Figtree;--scale:1}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
