@@ -33,15 +33,16 @@ async function playInside(capture) {
 }
 
 // Where the game goes when nothing of the handheld is shown. `room` is kept free at the right for buttons.
+const BAR = 60 // the row of buttons under the game
 function openRect(room = 0) {
   const { fixed } = seat.found || {}, W = innerWidth, H = innerHeight
-  if (fixed) return { x: Math.round((W - fixed.w) / 2), y: Math.round((H - fixed.h) / 2), w: fixed.w, h: fixed.h }
-  const a = seat.look.both ? (seat.frame ? 512 / 192 : 2 / 3) : seat.look.aspect, w = Math.min(W - room, H * a), h = w / a
-  return { x: Math.round(Math.min((W - w) / 2, W - room - w)), y: Math.round((H - h) / 2), w: Math.round(w), h: Math.round(h) }
+  if (fixed) return { x: Math.round((W - fixed.w) / 2), y: Math.round(Math.max(0, H - room - fixed.h) / 2), w: fixed.w, h: fixed.h }
+  const a = seat.look.both ? (seat.frame ? 512 / 192 : 2 / 3) : seat.look.aspect, w = Math.min(W, (H - room) * a), h = w / a
+  return { x: Math.round((W - w) / 2), y: Math.round((H - room - h) / 2), w: Math.round(w), h: Math.round(h) }
 }
 const isFull = () => V.view === 'full'
 async function settleScreen(slow) { // moves the handheld, if it shows, and says where the game goes
-  if (isFull() || seat.plain) return openRect(seat.frame ? 0 : 104)
+  if (isFull() || seat.plain) return openRect(seat.frame ? 0 : BAR)
   return Room.setView(V.view, seat.found?.fixed, slow)
 }
 function put(r) {
@@ -89,11 +90,8 @@ const smaller = () => (seat.plain ? 'close' : 'far')
 function drawSeat() {
   const on = seat?.state === 'on', own = seat?.state === 'own', rom = !!seat?.frame
   if (!seat?.ready || seat.leaving) return setHTML(playEl.firstElementChild, '')
-  // A game's own window covers its screen completely, so its buttons stay in the space beside it.
-  const r = on && !rom && (isFull() || seat.plain ? openRect(104) : Room.screenRect()), gap = r ? innerWidth - r.x - r.w : 999
-  const tight = r && r.y < 90 && gap < 420
   const b = (act, label, more = '') => `<button data-act="${act}" data-key="${act}" ${more}>${label}</button>`
-  setHTML(playEl.firstElementChild, `<div class="keys glass ${S.settings.fadeButtons && on ? 'fades' : ''} ${tight ? 'side' : ''}" ${tight ? `style="width:${Math.max(84, gap - 16)}px"` : ''}>${
+  setHTML(playEl.firstElementChild, `<div class="keys glass ${S.settings.fadeButtons && on ? 'fades' : ''}">${
     rom && on ? `${b('romKeep', 'Quick save')}${b('romBack', 'Quick load', seat.kept ? '' : 'disabled')}${b('romFast', 'Speed up', `aria-pressed="${!!seat.fast}"`)}${b('romKeys', 'Set buttons')}<label class="vol">Sound<input type="range" min="0" max="100" step="5" data-vol value="${S.settings.volume}"></label>` : ''}${
     on && !seat.found.fixed && !seat.plain && !isFull() ? b('viewClose', V.view === 'far' ? 'Bigger screen' : 'Whole handheld') : ''}${
     on ? b('viewFull', isFull() ? 'Leave full screen' : 'Full screen') : ''}${b('takeCart', own ? 'Back to the shelf' : 'Take the cartridge out')}</div>`)

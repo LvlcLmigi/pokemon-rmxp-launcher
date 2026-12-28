@@ -49,11 +49,11 @@ function make(g, { dex = { entries: [], saves: [] }, all = [], land = [] } = {})
   const secs = Math.max(g.playSeconds || 0, most(all, 'seconds'))
   add('start', 'First steps', 'Play for the first time', 'boot', 0, g.sessions || secs ? 1 : 0, 1)
   for (const [i, h, name] of [[0, 1, 'Settling in'], [0, 5, 'On the road'], [1, 20, 'Seasoned traveler'], [2, 60, 'A second home']]) add(`time${h}`, name, `Play for ${h} hour${h > 1 ? 's' : ''}`, 'clock', i, Math.floor(secs / HOUR * 10) / 10, h)
-  if (g.system) { add('again', 'Back for more', 'Play on 10 different occasions', 'heart', 1, g.sessions || 0, 10); return out }
+  if (g.system) { add('again', 'Back for more', 'Play on 10 different occasions', 'heart', 1, g.sessions || 0, 10); if (!dex.entries.length) return out }
 
-  const slots = Math.min(40, Math.max(8, most(all, 'slots'))), won = most(all, 'badges')
-  for (const [n, name, t] of [[1, 'First victory', 0], [Math.round(slots / 2), 'Halfway there', 1], [slots, 'Every last leader', 2]]) add(`gym${n}`, name, n === 1 ? 'Win a gym badge' : `Win ${n} gym badges`, 'gym', t, won, n)
-  add('champion', 'Hall of Fame', 'Finish the Pokémon League', 'crown', 2, all.some(s => s.champion) ? 1 : 0, 1)
+  const slots = g.system ? most(all, 'slots') : Math.min(40, Math.max(8, most(all, 'slots'))), won = most(all, 'badges')
+  if (slots) for (const [n, name, t] of [[1, 'First victory', 0], [Math.round(slots / 2), 'Halfway there', 1], [slots, 'Every last leader', 2]]) add(`gym${n}`, name, n === 1 ? 'Win a gym badge' : `Win ${n} gym badges`, 'gym', t, won, n)
+  if (!g.system) add('champion', 'Hall of Fame', 'Finish the Pokémon League', 'crown', 2, all.some(s => s.champion) ? 1 : 0, 1)
 
   const total = dex.entries.length, own = new Set(dex.saves.flatMap(s => s.owned)), met = new Set(dex.saves.flatMap(s => s.seen)), has = (set, e) => set.has(e.key) || set.has(e.internal)
   const caught = dex.entries.filter(e => has(own, e)).length, seen = dex.entries.filter(e => has(met, e) || has(own, e)).length
@@ -83,7 +83,7 @@ function make(g, { dex = { entries: [], saves: [] }, all = [], land = [] } = {})
 }
 
 async function read(g, saveDir, dex) {
-  const all = []
+  const all = dex?.facts ? [{ visited: [], ...dex.facts }] : []
   for (const f of !g.system && saveDir ? await saves.saveFiles(saveDir) : []) try { all.push(facts(await fs.readFile(path.join(saveDir, f.file)))) } catch {}
   return make(g, { dex, all, land: g.system ? [] : await places(g).catch(() => []) })
 }

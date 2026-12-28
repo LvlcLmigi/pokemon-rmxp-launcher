@@ -85,8 +85,7 @@ function rows() {
   return list.map(g => `<button class="slot ${g.missing ? 'gone' : ''}" data-act="open" data-id="${g.id}" data-key="g${g.id}" aria-label="${esc(g.title)}">${
     g.running ? '<span class="tag">Playing now</span>' : g.missing ? '<span class="tag">Missing</span>' : g.favorite ? '<span class="tag fav">Favorite</span>' : ''}${threeD ? '' : flatBox(g)}<span class="plate">${esc(g.title)}</span></button>`).join('')
 }
-function placeSlots(rects, me) {
-  const m = $('#me'); if (m) { m.hidden = !me; if (me) m.style.cssText = `transform:translate(${me[0]}px,${me[1]}px);width:${me[2]}px;height:${me[3]}px` }
+function placeSlots(rects) {
   for (const [id, x, y, w, h] of rects) { const e = slot(id); if (e) e.style.cssText = `transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px);width:${w.toFixed(1)}px;height:${h.toFixed(1)}px` }
   const n = $('#cases'); if (n) n.innerHTML = Room.cases > 1 ? `<button data-act="caseLeft" ${Room.at ? '' : 'disabled'} tabindex="-1" aria-label="Previous bookcase">‹</button><span>Bookcase ${Room.at + 1} of ${Room.cases}</span><button data-act="caseRight" ${Room.at < Room.cases - 1 ? '' : 'disabled'} tabindex="-1" aria-label="Next bookcase">›</button>` : ''
 }
@@ -96,11 +95,11 @@ function furnish() {
   if (!threeD) return
   const list = visibleGames().map(forRoom)
   if (V.id && V.page !== 'shelf' && !list.some(g => g.id === V.id) && game()) list.push(forRoom(game()))
-  const s = S.settings, key = JSON.stringify([list, s.wall, s.room, s.avatar, s.clock, s.dayMinutes, S.settings.headingFont, S.settings.bodyFont, S.fonts])
+  const s = S.settings, key = JSON.stringify([list, s.wall, s.room, s.clock, s.dayMinutes, S.settings.headingFont, S.settings.bodyFont, S.fonts])
   if (key === roomKey) return
   roomKey = key
   const { headingFont: h, bodyFont: b, wall } = S.settings
-  Room.setGames(list, { wall, room: s.room, person: s.avatar, clock: s.clock, minutes: s.dayMinutes, fonts: { head: `"${h}", Fredoka, sans-serif`, body: `"${b}", Figtree, sans-serif` }, onMove: placeSlots })
+  Room.setGames(list, { wall, room: s.room, clock: s.clock, minutes: s.dayMinutes, fonts: { head: `"${h}", Fredoka, sans-serif`, body: `"${b}", Figtree, sans-serif` }, onMove: placeSlots })
 }
 
 const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`
@@ -116,7 +115,7 @@ function shelfPage() {
     <button data-act="skins" data-key="skins">Handheld</button>
     <button data-act="room" data-key="room">Room</button>
     <button data-act="settings" data-key="set">Settings</button></div>
-    <div class="wall" data-scroll="wall">${rows()}</div><div id="cases"></div>${threeD ? '<button id="me" data-act="avatar" data-key="me" aria-label="Your avatar"><span class="plate">Change your avatar</span></button>' : ''}</div>`
+    <div class="wall" data-scroll="wall">${rows()}</div><div id="cases"></div></div>`
 }
 
 const TABS = { about: 'About', saves: 'Saves', sprites: 'Other graphics', edit: 'Edit' }
@@ -127,8 +126,8 @@ function gamePage(g) {
   return `<main class="paper" data-scroll="paper${V.tab}"><div class="crumb"><button data-act="back" data-key="back">Put it back</button><button data-act="favorite" data-key="fav" aria-pressed="${!!g.favorite}">Favorite</button><button data-act="gameFolder" data-key="gf">Folder</button></div>
     <h1>${esc(g.title)}</h1>
     <p class="sub">${[sys && esc(sys.name), g.developer && `By ${esc(g.developer)}`, esc(g.status), `${time(g.playSeconds)}${g.playSeconds < 60 ? ' played' : ' of play'}`, g.lastPlayed ? `last played ${day(g.lastPlayed)}` : ''].filter(Boolean).join(', ')}</p>
-    <div class="hero ${sys ? 'few' : ''}"><button class="play" data-act="play" data-key="play" ${g.running || g.missing || need ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
-    ${sys ? '' : `<button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button><button class="dexbtn" data-act="openLink" data-key="linkbtn" ${g.missing ? 'disabled' : ''}><i class="swap" aria-hidden="true">⇄</i>Trade</button>`}<button class="dexbtn" data-act="openBadges" data-key="bdg"><i class="medal"></i>Badges</button></div>
+    <div class="hero ${sys && !sys.reads ? 'few' : ''}"><button class="play" data-act="play" data-key="play" ${g.running || g.missing || need ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
+    ${sys && !sys.reads ? '' : `<button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button><button class="dexbtn" data-act="openLink" data-key="linkbtn" ${g.missing ? 'disabled' : ''}><i class="swap" aria-hidden="true">⇄</i>Trade</button>`}<button class="dexbtn" data-act="openBadges" data-key="bdg"><i class="medal"></i>Badges</button></div>
     ${sys?.app ? `<p class="sub" style="margin-top:.9rem">${esc(sys.name)} games play in ${esc(sys.app.name)}, a free emulator that you install yourself. ${need ? 'Get it, then choose its program here.' : 'Its window is shown on the handheld\'s screen.'}</p><div class="bar">${need ? `<button data-act="emuSite" data-key="es">Get ${esc(sys.app.name)}</button>` : ''}<button ${need ? 'class="red"' : ''} data-act="emuPick" data-key="ep">${need ? 'Choose its program' : `Change the ${esc(sys.app.name)} program`}</button></div>` : ''}
     <div class="tabs" role="tablist">${tabs.map(([k, v]) => `<button role="tab" aria-selected="${V.tab === k}" data-act="tab" data-tab="${k}" data-key="t${k}">${v}</button>`).join('')}</div>
     ${{ about, saves: savesTab, sprites: spritesTab, edit }[V.tab](g)}</main>`
@@ -191,7 +190,7 @@ function dexState() {
 }
 const crop = p => (p.cell ? ` style="object-view-box:xywh(${p.cell.x}px ${p.cell.y}px ${p.cell.size}px ${p.cell.size}px)"` : '')
 const art = (p, more = 'loading="lazy"') => `<img ${more} ${p.cell ? '' : 'data-anim crossorigin="anonymous"'} src="${dexPic(p)}"${crop(p)} alt="">`
-const dexPic = p => (p.packed ? `shelf://packed/${V.id}/${encodeURIComponent(p.packed)}` : media(p.path, spriteVersion))
+const dexPic = p => (p.mon ? `shelf://mon/${p.mon}` : p.packed ? `shelf://packed/${V.id}/${encodeURIComponent(p.packed)}` : media(p.path, spriteVersion))
 function dexGrid(g) {
   if (V.dexShow === 'fused') return fusedGrid()
   const st = dexState(), q = V.dexFind.trim().toLowerCase()
@@ -221,7 +220,7 @@ function dexDetail(g) {
   }
   const packed = e.pics.some(p => p.packed)
   return `<h2>${esc(e.name)}</h2><p>No. ${e.num}. ${s === 2 ? 'Caught' : s ? 'Seen, not caught' : 'Not seen yet'}.</p>${packed ? '<p>This game keeps its sprites in a packed file, so they can be viewed but not replaced.</p>' : ''}
-  <div class="variants">${e.pics.map((p, i) => `<figure><div class="frame">${art(p)}</div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed ? '' : `<button data-act="swap" data-i="${i}" data-key="sw${i}">Replace</button>${p.changed ? `<button data-act="unswap" data-i="${i}" data-key="us${i}">Put original back</button>` : ''}<button data-act="takeOut" data-i="${i}" data-key="to${i}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}`
+  <div class="variants">${e.pics.map((p, i) => `<figure><div class="frame">${art(p)}</div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed || p.mon ? '' : `<button data-act="swap" data-i="${i}" data-key="sw${i}">Replace</button>${p.changed ? `<button data-act="unswap" data-i="${i}" data-key="us${i}">Put original back</button>` : ''}<button data-act="takeOut" data-i="${i}" data-key="to${i}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}`
 }
 
 function drawDex() {
@@ -230,7 +229,7 @@ function drawDex() {
   setHTML($('#dexKeys'), `${d?.fusion ? `<button data-act="fuseMode" data-key="fm" aria-pressed="${!!V.fuse}">${V.fuse ? 'Leave the fusion lab' : 'Fuse two Pokémon'}</button>` : ''}<button data-act="spoilers" data-key="spo" aria-pressed="${!!g.spoilers}">${g.spoilers ? 'Spoiler mode is on' : 'Spoiler mode is off'}</button><button data-act="closeDex" data-key="cdx">Close</button>`)
   if (!d) return
   if (!d.entries.length) {
-    setHTML($('#dexGrid'), '<div class="hint">This game\'s Pokémon list could not be read. It may store its data in its own way.</div>')
+    setHTML($('#dexGrid'), `<div class="hint">${esc(d.problem ? d.problem + '.' : 'This game\'s Pokémon list could not be read. It may store its data in its own way.')}</div>`)
     return
   }
   const st = dexState(), n = [0, 0, 0]
@@ -294,10 +293,12 @@ async function fuseNow() {
 const pause = ms => new Promise(r => setTimeout(r, ms))
 // The room holds still behind a full-screen device, so the graphics card can rest.
 const restRoom = () => { if (threeD) Room.pause(true) }
+document.addEventListener('error', e => { if (e.target.src?.startsWith('shelf://mon/')) e.target.style.visibility = 'hidden' }, true) // offline, or no such picture
 async function openDex() {
   if (V.dex) return
   V.dex = true; restRoom()
   delete scrolls.dex
+  if (dexData?.rom) dexData = null // its save may have changed since
   const loading = dexData ? Promise.resolve() : loadDex()
   loading.catch(() => {})
   dexEl.innerHTML = DEVICE; parts.clear()
@@ -359,7 +360,7 @@ function settingsPage() {
   <div class="sample"><h3>Pokémon Harbor Light</h3><p>A quiet town, a missing lighthouse keeper, and 120 Pokémon to find.</p></div>
   <div class="bar"><button data-act="importFont" data-key="if">Add a font file</button>${systemFonts ? '' : '<button data-act="localFonts" data-key="lf">Show fonts on this computer</button>'}<button data-act="resetFonts" data-key="rf">Reset fonts</button></div>
   ${S.fonts.length ? `<div class="lines">${S.fonts.map((f, i) => `<div><span>${esc(f.name)}</span><button data-act="removeFont" data-i="${i}" data-key="xf${i}">Remove</button></div>`).join('')}</div>` : ''}
-  <h2>Room</h2><div class="bar"><button data-act="room" data-key="room2">Change the room</button><button data-act="avatar" data-key="av2">Change your avatar</button></div>
+  <h2>Room</h2><div class="bar"><button data-act="room" data-key="room2">Change the room</button></div>
   <label style="margin-top:1.1rem">Menu background<select data-set="glass" id="set-glass" data-key="glass">${[[10, 'Almost clear'], [24, 'See-through'], [48, 'Darker'], [85, 'Nearly solid']].map(([n, l]) => `<option value="${n}" ${n === s.glass ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <label>Graphics<select data-set="graphics" id="set-graphics" data-key="graphics">${opt('high', 'Full', s.graphics)}${opt('light', 'Lighter, for slower computers', s.graphics)}</select></label>
   ${check('motion', 'Animations')}${check('sounds', 'Sounds')}
@@ -397,20 +398,20 @@ function setHTML(el, html) { // leave a part alone when nothing in it changed
   }
   return true
 }
-const SIDE = ['game', 'settings', 'skin', 'room', 'avatar'] // pages with a menu at the right
+const SIDE = ['game', 'settings', 'skin', 'room'] // pages with a menu at the right
 const slot = id => shelfEl.querySelector(`.slot[data-id="${id}"]`)
 function render() {
   dress()
   if (V.page === 'game' && !game()) { V.page = 'shelf'; V.dex = V.badges = false; dexEl.hidden = badgesEl.hidden = true }
   const g = V.page === 'game' ? game() : null
   setHTML(shelfEl, shelfPage())
-  furnish(); if (threeD) placeSlots(Room.rects(), Room.personRect())
-  setHTML(stage, g ? stagePage(g) : ['skin', 'avatar'].includes(V.page) && threeD ? '<div class="hands"><button data-act="straight" data-key="straight">Straighten</button></div>' : '')
-  if (SIDE.includes(V.page)) setHTML(panel, g ? gamePage(g) : { skin: skinPage, room: roomPage, avatar: avatarPage, settings: settingsPage }[V.page]())
-  if (V.page !== 'skin' && shownSkin) hideSkin(); if (V.page !== 'avatar' && shownMe) hideMe()
-  if (V.page === 'skin') showSkin(); if (V.page === 'avatar') showMe()
+  furnish(); if (threeD) placeSlots(Room.rects())
+  setHTML(stage, g ? stagePage(g) : V.page === 'skin' && threeD ? '<div class="hands"><button data-act="straight" data-key="straight">Straighten</button></div>' : '')
+  if (SIDE.includes(V.page)) setHTML(panel, g ? gamePage(g) : { skin: skinPage, room: roomPage, settings: settingsPage }[V.page]())
+  if (V.page !== 'skin' && shownSkin) hideSkin()
+  if (V.page === 'skin') showSkin()
   app.dataset.page = V.page
-  shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !SIDE.includes(V.page) || V.dex || V.link || V.badges; stage.inert = !['game', 'skin', 'avatar'].includes(V.page) || V.dex || V.link || V.badges
+  shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !SIDE.includes(V.page) || V.dex || V.link || V.badges; stage.inert = !['game', 'skin'].includes(V.page) || V.dex || V.link || V.badges
   drawDex(); drawLink(); drawAwards()
 }
 
@@ -566,10 +567,9 @@ const act = {
     const id = V.id, was = V.page
     if (was === 'game') { app.dataset.page = 'leaving'; if (threeD) await Room.putBack() } else Room.haze(0)
     if (was === 'room') Room.aside(0)
-    if (was === 'avatar' && V.back === 'room') { V.back = ''; Room.aside(1); return go('room') }
     if (was === 'skin' && V.from === 'settings') { V.from = ''; Room.haze(0.8); return go('settings') }
     go('shelf')
-    ;(was === 'game' ? slot(id) : app.querySelector({ skin: '[data-key=skins]', room: '[data-key=room]', avatar: '#me' }[was] || '[data-key=set]'))?.focus({ preventScroll: true })
+    ;(was === 'game' ? slot(id) : app.querySelector({ skin: '[data-key=skins]', room: '[data-key=room]' }[was] || '[data-key=set]'))?.focus({ preventScroll: true })
   },
   async open(d) {
     dexData = saveData = folderData = spriteData = fusedList = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '', dex: false, badges: false, dexSel: null, fuse: null, link: false }); shown.clear(); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0
@@ -670,7 +670,7 @@ app.addEventListener('click', async e => {
 })
 app.addEventListener('input', e => {
   if (e.target.dataset.net && e.target.type !== 'checkbox') return netInput(e.target)
-  if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows(); parts.delete('shelf'); furnish(); if (threeD) placeSlots(Room.rects(), Room.personRect()) }
+  if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows(); parts.delete('shelf'); furnish(); if (threeD) placeSlots(Room.rects()) }
   if (e.target.id === 'dexFind') { V.dexFind = e.target.value; setHTML($('#dexGrid'), dexGrid(game())) }
   if (e.target.id === 'find') { V.find = e.target.value; V.limit = 120; render() }
   if (e.target.closest('#editForm')) dirty = true
@@ -761,9 +761,8 @@ function pad(now) {
 requestAnimationFrame(pad)
 
 // Your head moves a little with the pointer, and the box can be turned by hand.
-const share = () => { if (V.page === 'skin') { shownSkin = ''; return showSkin() } if (V.page === 'avatar') { shownMe = ''; return showMe() } return Room.settle(V.page === 'game' ? panel.offsetWidth / innerWidth : 0) }
+const share = () => { if (V.page === 'skin') { shownSkin = ''; return showSkin() } return Room.settle(V.page === 'game' ? panel.offsetWidth / innerWidth : 0) }
 addEventListener('pointermove', e => { if (V.page !== 'playing') Room.leanTo(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight * 2 - 1)) })
-shelfEl.addEventListener('pointerover', e => { if (e.target.closest('#me')) Room.wave() })
 shelfEl.addEventListener('pointerover', e => Room.focus(e.target.closest('.slot')?.dataset.id || null))
 shelfEl.addEventListener('focusin', e => { if (e.target.matches('.slot')) Room.focus(e.target.dataset.id, true) })
 shelfEl.addEventListener('focusout', () => Room.focus(null))

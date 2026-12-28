@@ -9,8 +9,7 @@ A 3D game room and launcher for RPG Maker XP games made with Pokémon Essentials
 - **ROMs:** add your own ROM files and play them on the handheld. Each system has its own cartridge or disc, and saves, backups, quick saves, speed-up and your own key setup work for all of the built-in ones.
 - **Your handheld:** seven shapes, ready-made skins, colors, patterns, finishes, your own picture, and a name or logo. The controls are built from parts: one to six buttons with their own colors and labels, D-pads and sticks in the style of different consoles, and where they sit. Sticks and extra buttons on the model are for looks; the keyboard plays the game.
 - **Your room:** wallpaper, colors, rug, string lights, the view outside the window, and a day and night that follow your clock, run at their own speed, or stay put.
-- **Your avatar:** stands next to the bookcase. Hair, face, clothes, hats, bags, sizes and colors are yours to pick.
-- **Badge box:** every game has its own set of badges, earned from what its save says: gym badges, places reached, Pokémon caught and more. ROM saves are not read, so ROMs have badges for time played only.
+- **Badge box:** every game has its own set of badges, earned from what its save says: gym badges, places reached, Pokémon caught and more. ROMs whose saves can be read have them too, the rest have badges for time played.
 - **Full screen:** the game fills the screen, and the buttons fade away until you point at them. F11 or Escape goes back.
 - **Add games:** drop a `.zip`, `.rar` or `.7z` on the window and it is unpacked into your library folder. Folders you already have can be moved in or left where they are.
 - **Pokédex:** silhouettes for unseen Pokémon, sprites and names for seen ones, a ball for caught ones, and a spoiler mode. Sprites are replaced here, and originals are kept. EBDX sprite folders are read too, sprites are found under other folder and file names, and long sheets of frames are played as animations.
@@ -32,7 +31,17 @@ A 3D game room and launcher for RPG Maker XP games made with Pokémon Essentials
 | Nintendo 3DS | in [Azahar](https://azahar-emu.org/), installed by you | `.3ds` `.cci` `.cxi` `.3dsx` |
 | GameCube, Wii | in [Dolphin](https://dolphin-emu.org/), installed by you | `.iso` `.gcm` `.rvz` `.gcz` `.ciso` `.wbfs` |
 
-No ROMs are included, and the launcher does not download any. The Pokédex, save editing and trading are for RPG Maker games only.
+No ROMs are included, and the launcher does not download any. Save editing is for RPG Maker games only.
+
+### Pokédex and trading for ROMs
+
+The official Game Boy, Game Boy Color, Game Boy Advance, DS and 3DS games have a Pokédex, badges and trading, from Red up to Ultra Moon. They trade with each other and with RPG Maker games, on the link cable or online.
+
+- The game needs a save made inside the game, not only a quick save. 3DS saves are the ones Azahar keeps.
+- A Pokémon only goes where it exists. Moves and items the other game doesn't have stay behind, and you are told before you trade.
+- Trading works on the save itself, after a backup of it. A quick save from before the trade is set aside, because loading it would undo half of the trade.
+- ROM hacks are left alone: they store their Pokémon in ways of their own. Nintendo 64, GameCube and Wii saves are not read.
+- Pokémon pictures come from the [PokeAPI sprites](https://github.com/PokeAPI/sprites) the first time you see them, and are then kept on your computer. This needs the online lookup setting.
 
 ## The game list
 
@@ -78,3 +87,5 @@ Every push builds the installer and runs both sets of checks on Windows. The ins
 `src/lib` reads and changes game files, `src/main.js` is the only place that touches the system, `src/room` is the 3D room and `src/net` finds other players (both bundled into `src/ui` by `npm run build`), and `src/ui` is the window. Personal data (library, backups, original sprites) lives in `%APPDATA%\Pokemon Essentials Launcher` (or `%APPDATA%\Fangame Shelf`, if you had the launcher under its first name), outside the repository.
 
 The room is drawn with [three.js](https://threejs.org) and Windows calls go through [Koffi](https://koffi.dev) (both MIT). Online trading uses Trystero (MIT). ROMs run in [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) (GPL-3.0) with cores from [Gambatte](https://github.com/libretro/gambatte-libretro) (GPL-2.0), [mGBA](https://github.com/libretro/mgba) (MPL-2.0), [melonDS](https://github.com/libretro/melonDS) (GPL-3.0) and [Mupen64Plus-Next](https://github.com/libretro/mupen64plus-libretro-nx) (GPL-2.0), and [ParaLLEl N64](https://github.com/libretro/parallel-n64) (GPL-2.0). They are separate programs in their own files, unchanged, and each core carries its licence. Unpacking uses [7-Zip](https://www.7-zip.org) (LGPL, with the unRAR restriction). Bundled fonts are under the SIL Open Font License. No game files are included. Pokémon belongs to its owners, and this project is not affiliated with them.
+
+ROM saves are read by `romsaves/`, a small separate program built on [PKHeX](https://github.com/kwsch/PKHeX) (GPL-3.0-or-later). That folder is under the same license, and the launcher runs it as a program of its own. Build it with `npm run romsaves` (.NET 10) before `npm run dist`. Pokémon pictures are © The Pokémon Company.

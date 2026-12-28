@@ -7,12 +7,12 @@ const path = require('path')
 
 // core: played in the launcher. app: needs a separate emulator the person installs.
 const SYSTEMS = {
-  gb: { name: 'Game Boy', short: 'GAME BOY', core: 'gambatte', cart: 'tall', shape: 'brick', ext: ['gb'] },
-  gbc: { name: 'Game Boy Color', short: 'GAME BOY COLOR', core: 'gambatte', cart: 'tall', shape: 'brick', ext: ['gbc', 'cgb'] },
-  gba: { name: 'Game Boy Advance', short: 'GAME BOY ADVANCE', core: 'mgba', cart: 'wide', shape: 'advance', ext: ['gba', 'agb'] },
-  nds: { name: 'Nintendo DS', short: 'NINTENDO DS', core: 'melonds', cart: 'card', shape: 'dual', ext: ['nds', 'srl'] },
+  gb: { name: 'Game Boy', reads: true, short: 'GAME BOY', core: 'gambatte', cart: 'tall', shape: 'brick', ext: ['gb'] },
+  gbc: { name: 'Game Boy Color', reads: true, short: 'GAME BOY COLOR', core: 'gambatte', cart: 'tall', shape: 'brick', ext: ['gbc', 'cgb'] },
+  gba: { name: 'Game Boy Advance', reads: true, short: 'GAME BOY ADVANCE', core: 'mgba', cart: 'wide', shape: 'advance', ext: ['gba', 'agb'] },
+  nds: { name: 'Nintendo DS', reads: true, short: 'NINTENDO DS', core: 'melonds', cart: 'card', shape: 'dual', ext: ['nds', 'srl'] },
   n64: { name: 'Nintendo 64', short: 'NINTENDO 64', core: 'mupen64plus_next', cores: ['mupen64plus_next', 'parallel_n64'], cart: 'round', shape: 'slab', ext: ['n64', 'z64', 'v64'] },
-  '3ds': { name: 'Nintendo 3DS', short: 'NINTENDO 3DS', app: 'azahar', cart: 'card', shape: 'dual', ext: ['3ds', 'cci', 'cxi', '3dsx'] },
+  '3ds': { name: 'Nintendo 3DS', reads: true, short: 'NINTENDO 3DS', app: 'azahar', cart: 'card', shape: 'dual', ext: ['3ds', 'cci', 'cxi', '3dsx'] },
   gc: { name: 'GameCube', short: 'GAMECUBE', app: 'dolphin', cart: 'disc', shape: 'slab', ext: ['gcm', 'gcz', 'ciso', 'rvz', 'iso'] },
   wii: { name: 'Wii', short: 'WII', app: 'dolphin', cart: 'disc', shape: 'slab', ext: ['wbfs'] }
 }
@@ -101,6 +101,20 @@ function foreign(system, ext, data) {
   const all = Buffer.alloc(0x48800); data.copy(all, at); return all
 }
 
+// Only the official games are laid out the way the save reader expects. ROM hacks
+// keep the look of a normal save while meaning something else, so they stay untouched.
+const GB = /^(POKEMON (RED|BLUE|YELLOW|GREEN)|POKEMON[_ ]?GLD|POKEMON[_ ]?SLV|PM_CRYSTAL)/
+const CODES = { gba: /^(AXV|AXP|BPE|BPR|BPG)/, nds: /^(ADA|APA|CPU|IPK|IPG|IRB|IRA|IRE|IRD)/ }
+const GAMES = { AXV: 'RS', AXP: 'RS', BPE: 'E', BPR: 'FRLG', BPG: 'FRLG', ADA: 'DP', APA: 'DP', CPU: 'Pt', IPK: 'HGSS', IPG: 'HGSS', IRB: 'BW', IRA: 'BW', IRE: 'B2W2', IRD: 'B2W2' }
+function official(g) {
+  const say = why => { throw new Error(why) }, what = 'Only the official Pokémon games can be read. This ROM looks like a changed one'
+  if (!SYSTEMS[g.system]?.reads) say(`Pokémon in ${SYSTEMS[g.system]?.name || 'these'} games can't be read`)
+  if (g.system === 'gb' || g.system === 'gbc') { if (!GB.test(g.romTitle || '')) say(what) }
+  if (CODES[g.system] && !CODES[g.system].test(g.romCode || '')) say(what)
+  if (g.system === 'gba' && fss.existsSync(g.exe) && fss.statSync(g.exe).size > 0x1000000) say(what) // expanded cartridges are always changed ones
+  return GAMES[(g.romCode || '').slice(0, 3)] || null
+}
+
 // ---- the emulator's own files -------------------------------------------------------
 
 const TYPES = { html: 'text/html', js: 'text/javascript', css: 'text/css', json: 'application/json', wasm: 'application/wasm', data: 'application/octet-stream' }
@@ -122,4 +136,4 @@ function serve(pathname, rom) {
 }
 const typeOf = f => TYPES[extOf(f)] || 'application/octet-stream'
 
-module.exports = { SYSTEMS, APPS, isRom, inspect, scan, cleanTitle, readSaves, writeSaves, foreign, serve, typeOf }
+module.exports = { SYSTEMS, APPS, isRom, inspect, scan, cleanTitle, readSaves, writeSaves, foreign, official, serve, typeOf }

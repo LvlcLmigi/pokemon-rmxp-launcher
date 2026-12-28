@@ -30,8 +30,8 @@ function badge(g, a, F = family(g)) {
   const n = ++badgeRun, h = seedOf(a.id + F.h), m = METAL[a.tier] || METAL[0], hue = a.tier === 3 ? F.hue : [F.hue, F.other, F.hue + 24, F.other - 26][h % 4], got = !!a.at, f = F.outline
   const back = [() => Array.from({ length: 12 }, (_, i) => `<path d="M0 0L${Math.sin(i * 0.5236) * 60} ${-Math.cos(i * 0.5236) * 60} ${Math.sin(i * 0.5236 + 0.26) * 60} ${-Math.cos(i * 0.5236 + 0.26) * 60}Z"/>`).join(''), () => [14, 26, 38].map(r => `<circle r="${r}" fill="none" stroke="#fff" stroke-width="4"/>`).join(''), () => Array.from({ length: 9 }, (_, i) => `<path d="M${-60 + i * 15}-60h7l-40 120h-7Z"/>`).join(''), () => Array.from({ length: 36 }, (_, i) => `<circle cx="${(i % 6 - 2.5) * 15}" cy="${(Math.floor(i / 6) - 2.5) * 15}" r="3"/>`).join(''), () => '<path d="M-60 0H60V60H-60Z"/>'][F.back]()
   const word = a.glyph === 'gym' ? `<text y="13" text-anchor="middle" font-size="${a.need > 9 ? 33 : 40}" font-weight="600" stroke="none">${a.need}</text><path d="M-20 22C-34 10-34-10-22-21M20 22C34 10 34-10 22-21" fill="none" stroke-width="4" stroke-dasharray="6 3.5"/>` : a.glyph === 'mon' ? (a.pic && !a.secret ? '' : '<text y="13" text-anchor="middle" font-size="42" font-weight="600" stroke="none">?</text>') : GLYPHS[a.glyph] || GLYPHS.spark
-  return `<span class="badge ${got ? 'got' : ''}" data-tier="${a.tier}"><svg viewBox="-56 -58 112 116" aria-hidden="true"><defs><linearGradient id="bm${n}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m[0]}"/><stop offset=".45" stop-color="${m[1]}"/><stop offset=".62" stop-color="${m[0]}"/><stop offset="1" stop-color="${m[2]}"/></linearGradient><radialGradient id="be${n}" cx=".36" cy=".28" r=".95"><stop offset="0" stop-color="hsl(${hue} ${F.sat}% 58%)"/><stop offset=".6" stop-color="hsl(${hue} ${F.sat}% 40%)"/><stop offset="1" stop-color="hsl(${hue} ${F.sat}% 24%)"/></radialGradient><clipPath id="bc${n}"><path d="${ring(f, 42)}"/></clipPath></defs>
-  <path d="${ring(f, 54)}" transform="translate(0 2.5)" fill="${m[2]}"/><path d="${ring(f, 54)}" fill="url(#bm${n})"/><path d="${ring(f, 45)}" fill="${m[2]}"/><path d="${ring(f, 43.4)}" fill="url(#be${n})"/>
+  return `<span class="badge ${got ? 'got' : ''}" data-tier="${a.tier}"><svg viewBox="-56 -57 112 119" aria-hidden="true"><defs><linearGradient id="bm${n}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${m[0]}"/><stop offset=".45" stop-color="${m[1]}"/><stop offset=".62" stop-color="${m[0]}"/><stop offset="1" stop-color="${m[2]}"/></linearGradient><radialGradient id="be${n}" cx=".36" cy=".28" r=".95"><stop offset="0" stop-color="hsl(${hue} ${F.sat}% 58%)"/><stop offset=".6" stop-color="hsl(${hue} ${F.sat}% 40%)"/><stop offset="1" stop-color="hsl(${hue} ${F.sat}% 24%)"/></radialGradient><clipPath id="bc${n}"><path d="${ring(f, 42)}"/></clipPath></defs>
+  ${[6, 4.5, 3, 1.5].map((y, i) => `<path d="${ring(f, 54)}" transform="translate(0 ${y})" fill="${m[2]}" ${i ? '' : 'stroke="#0006"'}/>`).join('')}<path d="${ring(f, 54)}" fill="url(#bm${n})"/><path d="${ring(f, 45)}" fill="${m[2]}"/><path d="${ring(f, 43.4)}" fill="url(#be${n})"/>
   <g clip-path="url(#bc${n})"><g fill="#fff" opacity=".11">${back}</g></g><g fill="#0005" stroke="#0005" stroke-linecap="round" stroke-width="0" transform="translate(1.2 2.4)">${word}</g><g fill="#fffaf0" stroke="#fffaf0" stroke-linecap="round" stroke-width="0">${word}</g>
   <g transform="translate(0 ${a.tier > 1 ? 45 : 46}) scale(.82)"><circle r="12.5" fill="${m[2]}"/><circle r="11" fill="url(#bm${n})"/><path d="${CHARMS[F.charm]}" fill="hsl(${F.other} ${F.sat}% 34%)" transform="scale(.82)"/></g>
   <path d="M-34-18C-26-37 4-44 22-34 6-34-18-28-34-18Z" fill="#fff" opacity=".38"/></svg>${a.glyph === 'mon' && a.pic && !a.secret ? `<i class="inside">${art(a.pic, '')}</i>` : ''}</span>`
@@ -41,14 +41,22 @@ function badge(g, a, F = family(g)) {
 
 const badgesEl = document.querySelector('#badges')
 let awardList = null, awardSel = null
-const CASE_HTML = g => { const F = family(g), t = tone(g); return `<div class="case" style="--h:${t.h};--s:${t.s}%"><div class="tray"><div id="awardGrid" class="slots" data-scroll="awards"></div><div id="awardInfo"></div></div>
-  <div class="caselid"><div class="within"><div id="awardHead"></div></div><div class="over"><i class="clasp"></i><b>${esc(g.title)}</b>${badge(g, { id: 'lid', tier: 2, glyph: '', at: 1 }, F).replace(GLYPHS.spark, `<path d="${CHARMS[F.charm]}" transform="scale(2.5)"/>`).replace(GLYPHS.spark, `<path d="${CHARMS[F.charm]}" transform="scale(2.5)"/>`)}</div></div></div>` }
+const sides = (...k) => k.map(x => `<i class="side ${x}"></i>`).join('')
+const CASE_HTML = g => { const F = family(g), t = tone(g), lid = badge(g, { id: 'lid', tier: 2, glyph: '', at: 1 }, F).replaceAll(GLYPHS.spark, `<path d="${CHARMS[F.charm]}" transform="scale(2.5)"/>`); return `<div class="case" style="--h:${t.h};--s:${t.s}%"><i class="ground"></i>
+  <div class="tray">${sides('front', 'left', 'right')}<i class="lock"></i><i class="grip"></i>
+    <div class="well"><i class="wall upp"></i><i class="wall lft"></i><i class="wall rgt"></i><i class="wall low"></i><div id="awardGrid" class="floor slots" data-scroll="awards"></div></div>
+    <div class="well"><i class="wall upp"></i><i class="wall lft"></i><i class="wall rgt"></i><i class="wall low"></i><div class="floor told"><div id="awardInfo"></div><div id="awardFoot"></div></div></div>
+    <i class="rim t"></i><i class="rim b"></i><i class="rim l"></i><i class="rim r"></i><i class="rim m"></i>${[1, 2, 3, 4].map(n => `<i class="corner c${n}"></i>`).join('')}</div>
+  <div class="caselid">${sides('back', 'left', 'right')}<div class="well"><i class="wall upp"></i><i class="wall lft"></i><i class="wall rgt"></i><div class="floor lining"><div id="awardHead"></div></div></div>
+    <i class="rim t"></i><i class="rim b"></i><i class="rim l"></i><i class="rim r"></i><i class="hinge one"></i><i class="hinge two"></i>
+    <div class="over">${[1, 2, 3, 4].map(n => `<i class="corner c${n}"></i>`).join('')}<b>${esc(g.title)}</b>${lid}</div></div></div>` }
 const hiddenAward = (g, a) => a.secret && !g.spoilers && !a.at
 function drawAwards() {
   const g = game()
   if (!V.badges || !g || !awardList) return
   const got = awardList.filter(a => a.at).length, sel = awardList.find(a => a.id === awardSel) || awardList[0], F = family(g)
-  setHTML($('#awardHead'), `<h2>${esc(g.title)}</h2><p><b>${got}</b> of ${awardList.length} badges</p><div class="gauge"><i style="width:${got / awardList.length * 100}%"></i></div><button data-act="closeBadges" data-key="cbx">Close</button>`)
+  setHTML($('#awardHead'), `<h2>${esc(g.title)}</h2><p><b>${got}</b> of ${awardList.length} badges</p>`)
+  setHTML($('#awardFoot'), `<div class="gauge"><i style="width:${got / awardList.length * 100}%"></i></div><button data-act="closeBadges" data-key="cbx">Close</button>`)
   setHTML($('#awardGrid'), awardList.map((a, i) => { const hid = hiddenAward(g, a); return `<button data-act="awardPick" data-id="${esc(a.id)}" data-key="aw${i}" class="${a.fresh ? 'fresh' : ''}" style="--i:${i}" aria-current="${a === sel}" aria-label="${esc(hid ? 'Hidden badge' : a.name)}${a.at ? ', earned' : ''}">${badge(g, { ...a, secret: hid }, F)}</button>` }).join(''))
   const hid = hiddenAward(g, sel), how = hid ? (sel.place ? 'Reach a place you have not been to yet' : 'Catch a Pokémon you have not met yet') : sel.how
   setHTML($('#awardInfo'), `<div class="tilt">${badge(g, { ...sel, secret: hid }, F)}</div><div><h2>${hid ? '???' : esc(sel.name)}</h2><p>${esc(how)}</p>${sel.at ? `<p class="when">Earned ${day(sel.at)}</p>` : sel.need > 1 ? `<div class="gauge"><i style="width:${sel.have / sel.need * 100}%"></i></div><p class="when">${sel.have.toLocaleString()} of ${sel.need.toLocaleString()}</p>` : '<p class="when">Not earned yet</p>'}</div>`)
@@ -59,7 +67,7 @@ async function openBadges() {
   V.badges = true; awardList = null; awardSel = null; delete scrolls.awards; restRoom()
   const loading = call('awards', g.id).then(l => { if (V.badges && V.id === g.id) { awardList = l; awardSel = (l.find(a => a.fresh) || l.filter(a => a.at).at(-1) || l[0]).id } })
   loading.catch(() => {})
-  badgesEl.innerHTML = CASE_HTML(g); for (const k of ['awardGrid', 'awardHead', 'awardInfo']) parts.delete(k)
+  badgesEl.innerHTML = CASE_HTML(g); for (const k of ['awardGrid', 'awardHead', 'awardInfo', 'awardFoot']) parts.delete(k)
   badgesEl.hidden = false; badgesEl.dataset.phase = 'off'; render()
   if (!Room.isCalm()) { badgesEl.getBoundingClientRect(); badgesEl.dataset.phase = 'fly'; await pause(780) }
   await loading.catch(() => {})
@@ -80,6 +88,7 @@ async function closeBadges() {
 }
 const badgeActs = { openBadges, closeBadges, awardPick(d) { awardSel = d.id; drawAwards() } }
 badgesEl.addEventListener('pointermove', e => { // the badge you are looking at catches the light
-  const t = badgesEl.querySelector('.tilt'); if (!t || Room.isCalm()) return
+  const t = badgesEl.querySelector('.tilt'), box = badgesEl.querySelector('.case'); if (!t || Room.isCalm()) return
+  box.style.setProperty('--ry', `${(e.clientX / innerWidth - 0.5) * 9}deg`); box.style.setProperty('--rx', `${(0.5 - e.clientY / innerHeight) * 5}deg`)
   const r = t.getBoundingClientRect(); t.style.transform = `perspective(700px) rotateY(${Math.max(-26, Math.min(26, (e.clientX - r.left - r.width / 2) / 12))}deg) rotateX(${Math.max(-26, Math.min(26, (r.top + r.height / 2 - e.clientY) / 12))}deg)`
 })

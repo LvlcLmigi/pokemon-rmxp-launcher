@@ -1,5 +1,5 @@
 'use strict'
-// Installs 0.4.0, uses it, installs this version over it, and checks that nothing is lost.
+// Installs 0.5.0, uses it, installs this version over it, and checks that nothing is lost.
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const fs = require('fs')
@@ -13,7 +13,7 @@ const find = name => { for (const d of fs.readdirSync(local)) { const f = path.j
 const entries = () => execFileSync('powershell', ['-NoProfile', '-Command', "Get-ItemProperty HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\* | Where-Object { $_.DisplayName -match 'Fangame Shelf|Essentials Launcher' } | ForEach-Object { $_.DisplayName }"]).toString().trim().split(/\r?\n/).filter(Boolean)
 const open = async exe => { const app = await _electron.launch({ executablePath: exe, args: ['--enable-unsafe-swiftshader'] }), p = await app.firstWindow(); p.setDefaultTimeout(60000); return { app, p } }
 ;(async () => {
-  setup('old'); const before = find('Fangame Shelf.exe'); console.log('old', before, entries()); assert.ok(before)
+  setup('old'); const before = find('Pokemon Essentials Launcher.exe'); console.log('old', before, entries()); assert.ok(before)
   let { app, p } = await open(before)
   await p.waitForSelector('.empty')
   const home = await p.evaluate(() => S.installDir)

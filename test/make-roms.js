@@ -62,3 +62,14 @@ module.exports = dir => {
   return Object.keys(all).map(n => path.join(dir, n))
 }
 if (require.main === module) module.exports(path.resolve(process.argv[2]))
+// The same tiny programs under the name an official cartridge gives itself, so
+// the launcher will read the (made-up) saves put beside them.
+module.exports.named = dir => {
+  fs.mkdirSync(dir, { recursive: true })
+  const a = gba(), r = gb(false)
+  a.write('POKEMON EMER', 0xa0, 'latin1'); a.write('BPEE01', 0xac, 'latin1')
+  let sum = 0; for (let i = 0xa0; i < 0xbd; i++) sum = (sum - a[i]) & 255; a[0xbd] = (sum - 0x19) & 255
+  r.fill(0, 0x134, 0x143); r.write('POKEMON RED', 0x134, 'latin1')
+  sum = 0; for (let i = 0x134; i < 0x14d; i++) sum = (sum - r[i] - 1) & 255; r[0x14d] = sum
+  return [['Pokemon - Stand-in Green (USA).gba', a], ['Pokemon - Stand-in Red (USA).gb', r]].map(([n, d]) => { fs.writeFileSync(path.join(dir, n), d); return path.join(dir, n) })
+}

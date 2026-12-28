@@ -5,7 +5,6 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { THEMES, themeOf, LIGHTS, FILLS, BOX, CASE, shelfY, setRows, materials, bookcase, room, filler } from './furniture.js'
 import { front, back, strip, plate, sticker, texture, PAPERS, RUGS } from './paint.js'
 import { at as dayAt, hourOf, view as windowView, VIEWS, CLOCKS } from './light.js'
-import { person, pose as posePerson, LOOKS, PERSON } from './avatar.js'
 import { handheld, cartridge, labelSize, opened, SHAPES, PATTERNS, PLAIN, PADS, STICKS, FACES } from './handheld.js'
 
 const FOV = 32, TAN = Math.tan(FOV * Math.PI / 360), HOLD = 5.2
@@ -111,36 +110,6 @@ function daylight(force) {
   shadows = true; dirty = Math.max(dirty, 2)
 }
 
-// ---- the person in the room -------------------------------------------------------
-
-const me = { cfg: '', x: null, t: 0, wait: 0, wave: 0, wanted: 0, walk: 0, turn: 0.35, p: null }
-const ME = -8.0, spotFor = c => c * CASE.gap + ME
-function setPerson(cfg) {
-  const key = cfg && cfg.on !== false ? JSON.stringify(cfg) : ''
-  if (me.cfg === key && !!me.p === !!key) return
-  me.cfg = key
-  if (me.p) { scene.remove(me.p.group); me.p.dispose(); me.p = null }
-  if (key) { me.p = person(cfg); me.x ??= spotFor(want); stand(); scene.add(me.p.group) }
-  shadows = true; poke(3)
-}
-function stand() { if (!me.p) return; const g = me.p.group; g.position.set(me.x, 0, 1.45); g.rotation.y = me.turn; posePerson(me.p, { t: me.t, walk: me.walk, wave: me.wave, eyeX: Math.max(-1, Math.min(1, lean.x * 0.8 + 0.25)), eyeY: lean.y, night: day.now?.dark > 0.6 }) }
-function live(ms) { // breathing, looking and walking, at a pace that leaves the graphics card alone
-  if (!me.p) return
-  const to = spotFor(want), far = to - me.x, walking = Math.abs(far) > 0.02
-  if (calm) { if (walking) { me.x = to; me.walk = 0; me.turn = 0.35; stand(); shadows = true; poke() } return }
-  if (held || demo || (!walking && !document.hasFocus() && me.wanted <= 0)) return
-  me.wait += ms; if (me.wait < (walking || me.wanted > 0 ? 15 : quality === 'light' ? 80 : 40)) return
-  const s = Math.min(0.1, me.wait / 1000); me.wait = 0; me.t += s; me.wanted -= s
-  if (walking) { me.x += Math.sign(far) * Math.min(Math.abs(far), s * Math.max(4, Math.abs(far) * 1.3)); shadows = true }
-  const near = (a, b, k) => a + (b - a) * (1 - Math.exp(-s * k))
-  me.walk = near(me.walk, walking ? 1 : 0, 9); me.turn = near(me.turn, walking ? Math.sign(far) * 1.35 : 0.35, 8); me.wave = near(me.wave, me.wanted > 0 ? 1 : 0, 8); if (me.wave < 0.01) me.wave = 0
-  stand(); dirty = Math.max(dirty, 1)
-}
-function personRect() {
-  if (!me.p) return null
-  const v = [V(me.x - 0.75, 0, 1.45), V(me.x + 0.75, me.p.height, 1.45)].map(p => p.project(cam)), x = (v[0].x + 1) / 2 * view.w, y = (1 - v[1].y) / 2 * view.h
-  return [x, y, (v[1].x + 1) / 2 * view.w - x, (1 - v[0].y) / 2 * view.h - y]
-}
 const place = p => V(p.case * CASE.gap + p.x, shelfY(p.row), 0)
 
 // How many boxes a shelf holds. Boxes are as tall as their shelf allows; a shelf
@@ -184,7 +153,7 @@ function arrange(n) {
 
 function setGames(list, opts) {
   games = list; fonts = opts.fonts; onMove = opts.onMove
-  layout = arrange(list.length); Object.assign(day, { clock: opts.clock || 'auto', minutes: opts.minutes || 24 }); build(opts.wall, opts.room); daylight(); setPerson(opts.person)
+  layout = arrange(list.length); Object.assign(day, { clock: opts.clock || 'auto', minutes: opts.minutes || 24 }); build(opts.wall, opts.room); daylight()
   const ids = new Set(list.map(g => g.id))
   for (const [id, e] of boxes) if (!ids.has(id)) { scene.remove(e.group); if (e.mats) for (const m of new Set(e.mats)) { m.map?.dispose(); m.dispose() } boxes.delete(id) }
   list.forEach((g, i) => {
@@ -210,12 +179,12 @@ function wake() { for (const e of boxes.values()) if (Math.abs(e.case - want) <=
 
 // ---- the camera ----------------------------------------------------------------
 
-// The person stands at the left, so the camera makes some room there. `aside` slides everything clear of an open menu.
+// `aside` slides everything clear of an open menu.
 let aside = 0
-const far = () => { const a = view.w / view.h, h = 9.75 / 2 / TAN, w = (CASE.width + (me.p ? 2.9 : 0.5)) / 2 / TAN / a; return Math.max(h, w) * (1 + aside * 0.34) }
+const far = () => { const a = view.w / view.h, h = 9.75 / 2 / TAN, w = (CASE.width + 0.5) / 2 / TAN / a; return Math.max(h, w) * (1 + aside * 0.34) }
 function aim() {
   const d = far() * (1 + dolly * 0.38)
-  const mid = look * CASE.gap - (me.p ? 1.3 : 0) + aside * d * TAN * view.w / view.h * 0.16
+  const mid = look * CASE.gap + aside * d * TAN * view.w / view.h * 0.16
   cam.position.set(mid + lean.x * 0.75, 4.8 + lean.y * 0.4 + dolly * 0.5, d)
   cam.lookAt(mid + lean.x * 0.18, 4.5 - dolly * 0.25, -0.5)
   cam.updateMatrixWorld(); rig.position.copy(cam.position); rig.quaternion.copy(cam.quaternion); rig.updateMatrixWorld()
@@ -296,15 +265,17 @@ function sound(kind) {
 }
 
 // Where the handheld sits when it faces you. `px` and `py` are the wanted screen size in page pixels.
+const BAR = 60 // the page keeps a row of buttons at the bottom
 function facing(px, py, mode) {
   const D = 4.4, unit = view.h / (2 * D * TAN), { screen: c, body } = device, s = Math.min(px / c.w / unit, py / c.h / unit)
-  const whole = mode === 'far' && body.h * s * unit <= view.h // show all of it if it fits, otherwise centre the screen
-  return { p: V(whole ? 0 : -c.x * s, whole ? 0 : -c.y * s, -D - c.z * s), r: [0, 0, 0], s }
+  const whole = mode === 'far' && body.h * s * unit <= view.h - BAR // show all of it if it fits, otherwise centre the screen
+  const up = (whole ? BAR / 2 : Math.min(BAR / 2, Math.max(0, (view.h - py) / 2))) / unit
+  return { p: V(whole ? 0 : -c.x * s, up + (whole ? 0 : -c.y * s), -D - c.z * s), r: [0, 0, 0], s }
 }
 function sizes(mode, fixed) { // fixed: a game window that cannot be resized, in page pixels
   if (fixed) return [Math.min(fixed.w, view.w), Math.min(fixed.h, view.h)]
   const w = view.w, h = view.h, { screen: c, body } = device
-  const k = mode === 'close' ? Math.min((w - 200) / c.w, h * 0.985 / c.h) : Math.min(w / body.w, h * (body.h > body.w ? 0.97 : 0.9) / body.h) // the 200 leaves room beside it for the buttons
+  const k = mode === 'close' ? Math.min((w - 24) / c.w, (h - BAR - 8) / c.h) : Math.min(w * 0.97 / body.w, (h - BAR) * 0.96 / body.h)
   return [k * c.w, k * c.h]
 }
 function screenRect() {
@@ -384,15 +355,6 @@ async function showcase(look, share) {
   demo.fit = Math.min(free * 0.84 / demo.body.w, h * 0.8 / demo.body.h); demo.group.position.set(-w / 2 + free / 2, 0, -HOLD); rig.add(demo.group); poke(3)
 }
 
-// The person by themselves, for the page where they are dressed.
-function mirror(cfg, share) {
-  if (demo) { rig.remove(demo.group); demo.dispose(); demo = null }
-  if (!cfg) { mirror.on = false; return poke() }
-  if (!mirror.on) Object.assign(pose, { x: 0.06, y: 0.25, z: 1 }); mirror.on = true
-  const p = person(cfg), g = new THREE.Group(); p.group.position.y = -2.2; g.add(p.group); posePerson(p, { t: 1, walk: 0, wave: 0, eyeX: 0, eyeY: 0 })
-  panel = share ?? panel; const h = 2 * HOLD * TAN, w = h * view.w / view.h, free = w * (1 - panel)
-  demo = { group: g, dispose: p.dispose, fit: Math.min(free * 0.8 / 2.4, h * 0.82 / 4.7), person: p, t: 1 }; g.position.set(-w / 2 + free / 2, 0, -HOLD); rig.add(g); poke(3)
-}
 
 // ---- drawing -------------------------------------------------------------------------
 
@@ -425,8 +387,6 @@ function step(ms) {
     held.group.rotation.set(pose.x + s * Math.sin(now / 1900) * 0.035, pose.y + s * Math.sin(now / 2700) * 0.12, 0); held.group.scale.setScalar(spot().s * pose.z)
   }
   if (ticks(ms)) daylight()
-  live(ms)
-  if (demo?.person && !calm) { demo.t += ms / 1000; posePerson(demo.person, { t: demo.t, walk: 0, wave: demo.t < 3.2 ? Math.min(1, (demo.t - 1) * 3, (3.2 - demo.t) * 3) : 0, eyeX: lean.x * 0.7, eyeY: lean.y * 0.6 }); dirty = Math.max(dirty, 1) }
   if (demo) { if (goal) { let left = 0; for (const a of ['x', 'y', 'z']) { const d = goal[a] - pose[a]; pose[a] += d * (calm ? 1 : 0.16); left += Math.abs(d) } if (left < 0.002) goal = null; poke() } demo.group.rotation.set(pose.x, pose.y, 0); demo.group.scale.setScalar(demo.fit * pose.z) }
   aim()
 }
@@ -435,7 +395,7 @@ function loop(now) {
   const ms = Math.min(250, now - last); last = now
   if (paused || document.hidden) { last = now; return }
   step(ms)
-  if (dirty > 0) { dirty--; draw(); if (!device && shifted) { shifted = false; onMove?.(rects(), personRect()) } }
+  if (dirty > 0) { dirty--; draw(); if (!device && shifted) { shifted = false; onMove?.(rects()) } }
 }
 
 function resize() {
@@ -485,7 +445,7 @@ export function init(canvasEl, opts = {}) {
 function enter() { resize(); if (calm) return; dolly = 1; tween(1500, t => { dolly = 1 - t }, 'io') }
 
 export const Room = {
-  init, setGames, resize, enter, focus, goCase, take, putBack, drop, play, setView, eject, settle, showcase, mirror, THEMES, themeOf, LIGHTS, FILLS, PAPERS, RUGS, VIEWS, CLOCKS, LOOKS, PERSON, SHAPES, PATTERNS, PLAIN, PADS, STICKS, FACES, rects, personRect, screenRect, sounds: true,
+  init, setGames, resize, enter, focus, goCase, take, putBack, drop, play, setView, eject, settle, showcase, THEMES, themeOf, LIGHTS, FILLS, PAPERS, RUGS, VIEWS, CLOCKS, SHAPES, PATTERNS, PLAIN, PADS, STICKS, FACES, rects, screenRect, sounds: true,
   get cases() { return cases }, get at() { return want }, get busy() { return tweens.size > 0 }, get device() { return !!device },
   caseOf: id => boxes.get(id)?.case ?? 0,
   setCalm(v) { calm = v; if (v) poke() }, isCalm: () => calm,
@@ -503,7 +463,6 @@ export const Room = {
   aside(v) { const a = aside; return tween(520, t => { aside = a + (v - a) * t; shadows = true }) },
   hour(h) { day.hour = h; daylight() }, // for tests, and to try an hour out
   chime() { sound('badge') },
-  wave() { me.wanted = 1.6 },
   relax() { blur = dim = 0; panel = 0; poke() },
   zoom(k) { goal = null; pose.z = Math.max(0.6, Math.min(1.6, pose.z * k)); touched = performance.now(); poke() },
   shot() { step(0); draw(); return R.domElement.toDataURL('image/png') }, // for tests

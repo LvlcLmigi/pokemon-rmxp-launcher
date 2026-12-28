@@ -321,6 +321,20 @@ function describe(side) {
   }
 }
 
+// Some names were spelled differently in older games, and Essentials kept whichever its version had.
+const SAME = [['FAINTATTACK', 'FEINTATTACK'], ['VICEGRIP', 'VISEGRIP'], ['HIJUMPKICK', 'HIGHJUMPKICK'], ['SMELLINGSALT', 'SMELLINGSALTS'], ['PARLYZHEAL', 'PARALYZEHEAL'], ['XSPECIAL', 'XSPATK']]
+function near(w, to) {
+  if (!w || typeof w !== 'object') return w
+  const as = (id, table) => (table.has(id) ? id : SAME.find(p => p.includes(id))?.find(x => table.has(x)) || id)
+  return { ...w, item: as(w.item, to.items), moves: Array.isArray(w.moves) ? w.moves.map(m => (m && typeof m === 'object' ? { ...m, id: as(m.id, to.moves) } : m)) : w.moves }
+}
+// The same facts again, after checking, for a save that another program reads.
+function clean(wire) {
+  const { m, title } = accept(wire), t = label(wire.itemName, 30)
+  const { sp, ...rest } = m
+  return { ...rest, name: sp.name, growth: sp.growth, itemName: t || null, title }
+}
+
 // Turns what arrived into something safe, or throws.
 function accept(w) {
   const bad = () => { throw new Error('The other player\'s Pokémon could not be read') }
@@ -359,16 +373,16 @@ const strands = (s, box, slot, arriving) => box < 0 && arriving.egg && !M.list(s
 
 // Can what they offer come into this save, in place of the one chosen here?
 function judge(side, wire) {
-  const w = accept(wire), r = check(w.m, w.from, side.data, side.title)
+  const w = accept(near(wire, side.data)), r = check(w.m, w.from, side.data, side.title)
   if (r.ok && strands(side.save, side.box, side.slot, w.m)) return { ok: false, reason: 'The party would be left with only an Egg' }
   return r
 }
 function receive(side, wire) {
-  const w = accept(wire), v = judge(side, wire), x = spot(side.save, side.box, side.slot)
+  const w = accept(near(wire, side.data)), v = judge(side, wire), x = spot(side.save, side.box, side.slot)
   if (!v.ok) throw new Error(v.reason)
   if (!x) throw new Error('That Pokémon is no longer there')
   const r = build({ n: w.node, m: w.m, id: v.id, shape: x.node, other: read(x.node, side.data), from: w.from, to: side.data, save: side.save, fromTitle: w.title })
   return place(side, x, r, w.m.egg)
 }
 
-module.exports = { counterpart, describe, accept, judge, receive, open, view, read, check, plan, swap, spot }
+module.exports = { counterpart, describe, accept, clean, judge, receive, open, view, read, check, plan, swap, spot }

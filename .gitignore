@@ -4,3 +4,6 @@ dist/
 smoke/
 src/ui/room.js
 src/ui/net.js
+romsaves/bin/
+romsaves/obj/
+romsaves/out/

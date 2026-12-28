@@ -16,6 +16,7 @@ const installer = require('./lib/install')
 const fusion = require('./lib/fusion')
 const gamedata = require('./lib/gamedata')
 const trade = require('./lib/trade')
+const romsaves = require('./lib/romsaves')
 const { createHash } = require('crypto')
 const embed = require('./lib/embed')
 const roms = require('./lib/roms')
@@ -49,7 +50,7 @@ const backups = g => path.join(lib.dir, 'backups', g.id)
 const stamp = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 23).replace(/[:.]/g, '-').replace('T', '_')
 const notRunning = g => { if (running.has(g.id)) throw new Error('Close the game first, or it may overwrite the change') }
 
-const SYSTEMS = Object.fromEntries(Object.entries(roms.SYSTEMS).map(([k, { name, short, cart, shape, app: a }]) => [k, { name, short, cart, shape, app: a && { id: a, name: roms.APPS[a].name, site: roms.APPS[a].site } }]))
+const SYSTEMS = Object.fromEntries(Object.entries(roms.SYSTEMS).map(([k, { name, short, cart, shape, reads, app: a }]) => [k, { name, short, cart, shape, reads, app: a && { id: a, name: roms.APPS[a].name, site: roms.APPS[a].site } }]))
 const romDir = g => path.join(lib.dir, 'roms', g.id)
 
 function state() {
@@ -229,7 +230,7 @@ async function pastePicture(g, p, from) {
 
 // ---- trading -----------------------------------------------------------------
 
-async function readDex(g) { return dex.read(g, await saves.locate(g, roots()), originals(g)) }
+async function readDex(g) { return g.system ? romDex(g) : dex.read(g, await saves.locate(g, roots()), originals(g)) }
 const stampOf = buf => createHash('sha256').update(buf).digest('hex')
 const TID = /^[0-9a-f]{32}$/
 const friendCode = c => { if (!/^[0-9A-Za-z]{22}$/.test(c)) throw new Error('That is not a friend code'); return c }
@@ -255,14 +256,44 @@ async function monPicture(g, art, m) {
 }
 const artOf = async g => new Map((await dex.read(g, null, originals(g))).entries.map(e => [e.key, e]))
 
+// ROMs: their one save, read by a separate program.
+function romSaveFile(g) {
+  roms.official(g)
+  const f = g.system === '3ds' ? romsaves.azahar(g.exe, lib.data.emulators?.azahar, app.getPath('appData')) : path.join(romDir(g), 'game.sav')
+  if (!f || !fss.existsSync(f)) throw new Error(g.system === '3ds' ? 'No save of this game was found in Azahar yet' : 'This game has no save yet. Save once in the game first')
+  return f
+}
+const ART = { 1: ['generation-i/red-blue/transparent'], 2: ['generation-ii/crystal/transparent', 'generation-ii/crystal/transparent/shiny'], 3: ['generation-iii/emerald', 'generation-iii/emerald/shiny'], 4: ['generation-iv/platinum', 'generation-iv/platinum/shiny', 'generation-iv/platinum/back'], 5: ['generation-v/black-white/animated', 'generation-v/black-white/animated/shiny', 'generation-v/black-white/animated/back'], 6: ['generation-vi/x-y', 'generation-vi/x-y/shiny'], 7: ['', 'shiny', 'back'] }
+const ART_OF = { YW: 'generation-i/yellow/transparent', G: 'generation-ii/gold/transparent', GD: 'generation-ii/gold/transparent', GS: 'generation-ii/gold/transparent', SI: 'generation-ii/silver/transparent',  FR: 'generation-iii/firered-leafgreen', LG: 'generation-iii/firered-leafgreen', FRLG: 'generation-iii/firered-leafgreen', RS: 'generation-iii/ruby-sapphire', R: 'generation-iii/ruby-sapphire', S: 'generation-iii/ruby-sapphire', DP: 'generation-iv/diamond-pearl', D: 'generation-iv/diamond-pearl', P: 'generation-iv/diamond-pearl', HG: 'generation-iv/heartgold-soulsilver', SS: 'generation-iv/heartgold-soulsilver', HGSS: 'generation-iv/heartgold-soulsilver' }
+function romPics(v, num) {
+  const own = ART_OF[v.version], dirs = ART[v.generation].map((d, i) => (own ? own + ['', '/shiny', '/back'][i] : d)), ext = v.generation === 5 ? 'gif' : 'png'
+  return dirs.map((d, i) => ({ label: ['Front', 'Front, shiny', 'Back'][i], mon: `${d ? d + '/' : ''}${num}.${ext}` }))
+}
+async function romDex(g) {
+  try {
+    const v = await romsaves.view(await fs.readFile(romSaveFile(g)))
+    return { rom: true, entries: v.entries.map(e => ({ ...e, pics: romPics(v, e.num), main: 0 })), saves: [{ file: 'game.sav', name: v.trainer, seen: v.seen, owned: v.owned }], facts: v.facts }
+  } catch (e) { return { rom: true, entries: [], saves: [], problem: e.message } }
+}
+const romPic = (v, m) => (m.egg ? null : romPics(v, m.num)[m.shiny && v.generation > 1 ? 1 : 0])
+
 async function tradeSide(at) {
-  const g = lib.game(at.id)
+  const g = lib.game(at.id), spot = { box: Number(at.box ?? -1), slot: Number(at.slot ?? 0) }
   if (running.has(g.id)) throw new Error(`Close ${g.title} first`)
+  if (g.system) { const file = romSaveFile(g); return { g, rom: true, dir: path.dirname(file), file, buf: await fs.readFile(file), title: g.title, ...spot } }
   const data = await gamedata.load(g)
   if (!data) throw new Error(`${g.title} stores its Pokémon data in a way the launcher can't read, so it can't trade`)
   const dir = await saveContext(g), file = path.join(dir, plain(at.file)), buf = await fs.readFile(file)
-  return { g, data, dir, file, buf, save: trade.open(buf), title: g.title, box: Number(at.box ?? -1), slot: Number(at.slot ?? 0) }
+  return { g, data, dir, file, buf, save: trade.open(buf), title: g.title, ...spot }
 }
+// What leaves a save and what may enter it, whichever kind of game it is.
+const offer = async s => (s.rom ? romsaves.describe(s) : trade.describe(s))
+const judge = async (s, wire) => (s.rom ? romsaves.judge(s, wire) : trade.judge(s, wire))
+const take = async (s, wire) => (s.rom ? romsaves.receive(s, wire) : trade.receive(s, wire))
+// A quick save from before a trade would bring the old Pokemon back, so it is set aside.
+const quick = g => path.join(romDir(g), 'quick.state')
+async function traded(g) { g.trades = (g.trades || 0) + 1; if (g.system && fss.existsSync(quick(g))) await fs.rename(quick(g), path.join(romDir(g), 'before-trade.state')).catch(() => {}) }
+const warn = (s, r) => { if (r.ok && s.rom && fss.existsSync(quick(s.g))) r.notes.push(`The quick save of ${s.title} is from before this trade, so it will be set aside`); return r }
 
 // ---- playing -------------------------------------------------------------
 
@@ -414,6 +445,7 @@ const romApi = {
   async romRestore(id, bid) {
     const g = rom(id); notRunning(g)
     const f = path.basename(bid) === bid && bid.split('__').slice(2).join('__')
+    if (g.system === '3ds' && f === 'main') { const to = romSaveFile(g); await backup(g, path.dirname(to), 'main', 'replaced'); return writeSave(to, await fs.readFile(path.join(backups(g), bid))) }
     if (!f || !/^game\.[a-z0-9]{1,8}$/.test(f)) throw new Error('Unknown backup')
     await backupRom(g, 'replaced'); await writeSave(path.join(romDir(g), f), await fs.readFile(path.join(backups(g), bid)))
   },
@@ -448,7 +480,7 @@ function skinOf(o) { // only the parts the page may set, each in the form it sho
   return s
 }
 
-// The room and the avatar: colors, words, switches and sliders, nothing else.
+// The room: colors, words, switches and sliders, nothing else.
 function plainLook(o) {
   const s = {}
   for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 60)) if (/^[a-zA-Z0-9]{1,14}$/.test(k) && (COLOR.test(v) || (typeof v === 'string' && WORD.test(v)) || typeof v === 'boolean' || (Number.isFinite(v) && Math.abs(v) < 1000))) s[k] = v
@@ -460,7 +492,7 @@ function plainLook(o) {
 // ---- achievements ---------------------------------------------------------------
 
 async function awardsOf(g) {
-  const dir = g.system ? null : await saves.locate(g, roots()), d = g.system ? null : await readDex(g).catch(() => null)
+  const dir = g.system ? null : await saves.locate(g, roots()), d = await readDex(g).catch(() => null)
   const list = await awards.read(g, dir, d || undefined)
   return { list, fresh: awards.settle(g, list) }
 }
@@ -570,7 +602,15 @@ const api = {
     await shell.trashItem(sprites.resolve(g, rel))
   },
   async tradeSaves(id) {
-    const g = lib.game(id), dir = await saves.locate(g, roots()), out = []
+    const g = lib.game(id)
+    if (g.system) {
+      try {
+        const file = romSaveFile(g), { entries, seen, owned, facts, ...v } = await romsaves.view(await fs.readFile(file))
+        for (const m of [...v.party, ...v.boxes.flatMap(b => b.mons)]) m.pic = romPic(v, m)
+        return { saves: [{ file: 'game.sav', mtime: (await fs.stat(file)).mtimeMs, ...v }], problem: null }
+      } catch (e) { return { saves: [], problem: e.message } }
+    }
+    const dir = await saves.locate(g, roots()), out = []
     const data = await gamedata.load(g)
     if (!data) return { saves: [], problem: 'This game stores its Pokémon data in a way the launcher can\'t read' }
     let art = null
@@ -587,20 +627,26 @@ const api = {
   async tradePlan(a, b) {
     const x = await tradeSide(a), y = await tradeSide(b)
     if (x.file === y.file) throw new Error('Choose two different saves')
+    if (x.rom || y.rom) {
+      const [wx, wy] = [await offer(x), await offer(y)], go = await judge(y, wx), come = await judge(x, wy)
+      warn(x, come); warn(y, go)
+      return { go, come }
+    }
     const { go, come } = trade.plan(x, y)
     return { go, come }
   },
   async tradeDo(a, b) {
     const x = await tradeSide(a), y = await tradeSide(b)
     if (x.file === y.file) throw new Error('Choose two different saves')
-    const r = trade.swap(x, y)
+    let r
+    if (x.rom || y.rom) { const [wx, wy] = [await offer(x), await offer(y)]; r = { b: await take(y, wx), a: await take(x, wy) } } else r = trade.swap(x, y)
     for (const s of [x, y]) await backup(s.g, s.dir, path.basename(s.file), 'traded')
     for (const s of [x, y]) if (!(await fs.readFile(s.file)).equals(s.buf)) throw new Error('A save changed while trading, so nothing was traded')
     // Both new files are complete on disk before either old one is touched.
     await fs.writeFile(x.file + '.shelf-tmp', r.a.buf); await fs.writeFile(y.file + '.shelf-tmp', r.b.buf)
     await fs.rename(x.file + '.shelf-tmp', x.file)
     try { await fs.rename(y.file + '.shelf-tmp', y.file) } catch (e) { await writeSave(x.file, x.buf); throw new Error(`Nothing was traded, because ${y.title}'s save could not be written (${e.code})`) }
-    for (const q of [x, y]) q.g.trades = (q.g.trades || 0) + 1
+    for (const q of [x, y]) await traded(q.g)
     commit()
     const say = ({ name, species, evolvedFrom }) => ({ name, species, evolvedFrom })
     return { toA: say(r.a), toB: say(r.b) }
@@ -621,10 +667,16 @@ const api = {
     lib.save(); return o.friends
   },
   friendDrop(code) { const o = net_(); o.friends = o.friends.filter(f => f.code !== code); lib.save(); return o.friends },
-  async netOffer(at) { const s = await tradeSide(at); return { wire: trade.describe(s), stamp: stampOf(s.buf) } },
-  async netJudge(at, wire) { return trade.judge(await tradeSide(at), wire) },
+  async netOffer(at) { const s = await tradeSide(at); const { raw, ...wire } = await offer(s); return { wire, stamp: stampOf(s.buf) } },
+  async netJudge(at, wire) { const s = await tradeSide(at); return warn(s, await judge(s, s.rom ? trade.clean(wire) : wire)) },
   async netView(id, wire) {
-    const g = lib.game(id), w = trade.accept(wire), data = await gamedata.load(g), m = w.m
+    const g = lib.game(id), w = trade.accept(wire), m = w.m
+    if (g.system) {
+      const v = await romsaves.view(await fs.readFile(romSaveFile(g))), e = v.entries.find(x => x.key === m.id)
+      const r = { species: e?.key || null, form: m.form, name: m.egg ? 'Egg' : m.sp.name, nickname: m.egg ? null : m.nickname, level: m.level, shiny: m.shiny, egg: m.egg, title: w.title, item: !!m.item }
+      return { ...r, pic: e ? romPic(v, { ...r, num: e.num }) : null }
+    }
+    const data = await gamedata.load(g)
     const there = data && trade.counterpart(m, w.from, data)
     const v = { species: there, form: m.form, name: m.egg ? 'Egg' : m.sp.name, nickname: m.egg ? null : m.nickname, level: m.level, shiny: m.shiny, egg: m.egg, title: w.title, item: !!m.item }
     v.pic = there ? await monPicture(g, await artOf(g), v).catch(() => null) : null
@@ -636,7 +688,7 @@ const api = {
     if (net_().pending) throw new Error('An earlier trade is still waiting to be finished')
     const s = await tradeSide(at)
     if (stampOf(s.buf) !== stamp) throw new Error('The save changed since the Pokémon was offered. Choose it again')
-    const r = trade.receive(s, wire)
+    const r = await take(s, s.rom ? trade.clean(wire) : wire)
     await fs.writeFile(pendingFile(tid), r.buf)
     net_().pending = { tid, id: s.g.id, file: path.basename(s.file), stamp, who: friendCode(who), name: plainName(name), say: { name: r.name, species: r.species, evolvedFrom: r.evolvedFrom } }
     lib.save()
@@ -646,12 +698,12 @@ const api = {
     if (!p || p.tid !== tid) throw new Error('That trade is no longer waiting')
     const g = lib.game(p.id)
     if (running.has(g.id)) throw new Error(`Close ${g.title} first`)
-    const dir = await saveContext(g), file = path.join(dir, plain(p.file))
+    const file = g.system ? romSaveFile(g) : path.join(await saveContext(g), plain(p.file)), dir = path.dirname(file)
     if (stampOf(await fs.readFile(file)) !== p.stamp) throw new Error(`${g.title} was saved again since the trade, so the Pokémon can't be put in`)
-    await backup(g, dir, p.file, 'traded')
+    await backup(g, dir, path.basename(file), 'traded')
     await writeSave(file, await fs.readFile(pendingFile(tid)))
     o.done = [...o.done, tid].slice(-200)
-    g.trades = (g.trades || 0) + 1
+    await traded(g)
     await dropPending(); commit()
     return p.say
   },
@@ -821,7 +873,7 @@ const api = {
   revealSprite: (id, rel) => shell.showItemInFolder(sprites.resolve(lib.game(id), rel)),
 
   settings(patch) {
-    const as = { playerName: plainName, player: skinOf, room: plainLook, avatar: plainLook, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
+    const as = { playerName: plainName, player: skinOf, room: plainLook, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
     for (const k of Object.keys(DEFAULTS)) if (k in patch && typeof patch[k] === typeof DEFAULTS[k]) lib.data.settings[k] = as[k] ? as[k](patch[k]) : patch[k]
     return commit()
   },
@@ -859,6 +911,26 @@ function allowed(p) {
   return PIC.test(p) && lib.data.games.some(g => !g.system && inside(path.join(g.dir, 'Graphics'), p))
 }
 
+// Pictures for ROMs come from PokeAPI's collection the first time they are wanted, and are kept.
+const MONS = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/'
+const fetching = new Map()
+async function monArt(rel) {
+  const m = rel.match(/^((?:generation-[ivx]+\/[a-z-]+\/)?(?:[a-z]+\/){0,2})(\d{1,4})\.(png|gif)$/)
+  if (!m) return new Response('Missing', { status: 404 })
+  const kind = m[1].match(/(shiny|back)\/$/)?.[0] || '', file = path.join(lib.dir, 'mons', rel)
+  const get = async () => {
+    for (const p of [m[1].startsWith('generation') ? `versions/${rel}` : rel, `${kind}${m[2]}.png`]) {
+      const r = await net.fetch(MONS + p, { credentials: 'omit' }).catch(e => (console.warn('Picture', p, e.message), null))
+      if (!r?.ok) continue
+      const b = Buffer.from(await r.arrayBuffer())
+      if (b.length < 2e6 && imageExt(b)) { await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file + '.tmp', b); await fs.rename(file + '.tmp', file); return b }
+    }
+    return null
+  }
+  let b = await fs.readFile(file).catch(() => null)
+  if (!b && lib.data.settings.onlineLookup) { if (!fetching.has(rel)) fetching.set(rel, get().catch(() => null).finally(() => fetching.delete(rel))); b = await fetching.get(rel) }
+  return b ? new Response(b, { headers: { 'content-type': 'image/' + imageExt(b).slice(1), 'access-control-allow-origin': '*' } }) : new Response('Missing', { status: 404 })
+}
 const ours = url => url.startsWith(pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href)
 
 app.whenReady().then(() => {
@@ -871,6 +943,7 @@ app.whenReady().then(() => {
       const data = g && PIC.test(name) ? await dex.packedFile(g, name).catch(() => null) : null
       return data && imageExt(data) ? new Response(data, { headers: { 'content-type': 'image/' + imageExt(data).slice(1), 'access-control-allow-origin': '*' } }) : new Response('Missing', { status: 404 })
     }
+    if (u.host === 'mon') return monArt(decodeURIComponent(u.pathname.slice(1)))
     const p = decodeURIComponent(new URL(req.url).pathname.slice(1))
     if (!allowed(p)) return new Response('Not allowed', { status: 403 })
     try {

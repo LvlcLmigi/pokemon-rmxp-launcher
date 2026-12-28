@@ -62,7 +62,7 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     assert.equal(fs.existsSync(moss), false)
     await p.waitForTimeout(600); await p.waitForFunction(() => !Room.busy); await shot('shelf')
     console.log('seconds for ten frames', await p.evaluate(async () => { const t = performance.now(); for (let i = 0; i < 10; i++) { Room.leanTo(i % 2, 0); await new Promise(requestAnimationFrame) } return (performance.now() - t) / 1000 }))
-    await p.evaluate(() => call('settings', { graphics: 'light', avatar: { on: false } })); // without a graphics card the avatar slows everything down
+    await p.evaluate(() => call('settings', { graphics: 'light' }));
      await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
 
     const strip = await p.evaluate(() => { // eight frames side by side, as animated sprites often come
@@ -81,7 +81,8 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('#dex').hidden)
     await p.click('[data-act=openBadges]'); await p.waitForSelector('#badges[data-phase=on]'); await p.waitForTimeout(900); await shot('badges')
     assert.ok(await p.locator('#awardGrid button').count() > 10, 'too few badges')
-    await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('#badges').hidden)
+    await p.click('#awardGrid button >> nth=2'); await p.waitForSelector('#awardGrid button:nth-child(3)[aria-current=true]')
+    await p.click('#awardFoot button'); await p.waitForFunction(() => document.querySelector('#badges').hidden)
     await p.evaluate(() => Room.flip()); await p.waitForTimeout(1500); await shot('synopsis')
     await p.evaluate(() => call('settings', { backupBeforePlay: false }))
 
@@ -133,6 +134,11 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     for (const [name, want] of [['Advance', [0, 255, 0]], ['Dual', [255, 140, 0]], ['Console', [140, 132, 255]], ['Color', null]]) {
       await p.click(`.slot[aria-label*=${name}]`); await opened(); await p.click('.play')
       await p.waitForFunction(() => seat?.state === 'on' && !Room.busy); await p.waitForTimeout(5500)
+      for (const view of name === 'Color' ? ['close', 'far'] : ['far']) { // the row of buttons is in the middle, clear of the game
+        await p.evaluate(v => setPlayView(v), view); await p.waitForTimeout(1800)
+        const b = await p.evaluate(() => { const k = document.querySelector('.keys').getBoundingClientRect(), g = document.querySelector('iframe.rom').getBoundingClientRect(); return { off: k.x + k.width / 2 - innerWidth / 2, game: g.x + g.width / 2 - innerWidth / 2, clear: k.y - g.bottom } })
+        console.log(name, view, b); assert.ok(Math.abs(b.off) < 2 && Math.abs(b.game) < 3 && b.clear >= 0, `the bar sits wrong: ${JSON.stringify(b)}`)
+      }
       const c = await color(0.5, 0.1); console.log(name, c); await shot(`rom-${name}`)
       if (want) assert.ok(near2(c, want), `${name} shows ${c}`)
       if (name === 'Dual') assert.ok(near2(await color(0.5, 0.9), [0, 0, 255]))
@@ -141,15 +147,24 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
       if (name === 'Advance' || name === 'Color') { await p.click('[data-tab=saves]'); await p.waitForSelector('text=Cartridge save') }
       await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
     }
-    await p.evaluate(() => call('settings', { avatar: {} }))
+    // Official cartridges: their save fills the Pokédex, and they trade over the link cable.
+    const taking2 = p.evaluate(l => takeIn(l), require('./make-roms').named(path.join(work, 'named'))); await p.click('button[value=move]'); await taking2
+    const pair = await p.evaluate(() => ['Green', 'Red'].map(n => S.games.find(g => g.title.endsWith('Stand-in ' + n)).id)), kept = path.join(await app.evaluate(({ app }) => app.getPath('userData')), 'roms')
+    for (const [i, b] of (await require('./make-saves').pair()).entries()) { fs.mkdirSync(path.join(kept, pair[i]), { recursive: true }); fs.writeFileSync(path.join(kept, pair[i], 'game.sav'), b) }
+    await p.waitForTimeout(500); await p.click('.slot[aria-label*=Green]'); await opened(); await p.click('[data-key=dexbtn]'); await p.waitForSelector('#dex[data-phase=on]'); await p.waitForFunction(() => /3 caught/.test(document.querySelector('#dex').innerText)); await shot('rom-pokedex')
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('#dex').hidden)
+    await p.click('[data-key=linkbtn]'); await p.waitForSelector('#link[data-phase=on]'); await p.selectOption('[data-link=game][data-side=b]', pair[1])
+    await p.click('.link-mon[data-side=a][data-slot="0"]'); await p.click('.link-mon[data-side=b][data-slot="0"]'); await p.click('[data-act=linkGo]'); await p.waitForSelector('[data-act=linkAgain]'); await shot('rom-trade')
+    const after = []; for (const id of pair) after.push((await require('../src/lib/romsaves').view(fs.readFileSync(path.join(kept, id, 'game.sav')))).party[0].species)
+    assert.deepEqual(after, ['ALAKAZAM', 'PIKACHU'])
+    await p.click('[data-act=closeLink]'); await p.waitForFunction(() => document.querySelector('#link').hidden); await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
     await p.click('[data-key=skins]'); await p.waitForTimeout(1500); await shot('skins')
     for (const k of ['PS5', 'GameCube', 'N64']) { await p.click(`[data-key="skinSet${k}"]`); await p.waitForTimeout(900); await shot(`controls-${k}`) }
     assert.equal(await p.evaluate(() => S.settings.player.count), '6'); await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
     await p.click('[data-key=room]'); await p.click('[data-key=roomClockdusk]'); await p.click('[data-key=roomViewsea]'); await p.click('[data-key=roomLightswarm]'); await p.waitForTimeout(1500); await shot('room')
     await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy); await p.waitForTimeout(800)
-    await p.click('#me'); await p.waitForTimeout(1200); await p.click('[data-key=meSethatcrown]'); await p.waitForTimeout(1200); await shot('avatar')
     await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
-    assert.deepEqual(await p.evaluate(() => [S.settings.avatar.hat, S.settings.room.view, S.settings.clock]), ['crown', 'sea', 'dusk']); await shot('shelf-dusk')
+    assert.deepEqual(await p.evaluate(() => [S.settings.room.view, S.settings.clock]), ['sea', 'dusk']); await shot('shelf-dusk')
     assert.deepEqual(errors, [])
     console.log('smoke test passed')
   } catch (e) {

@@ -16,7 +16,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
       - run: npm ci
+      - run: npm run romsaves
       - run: npm test
       - run: npm run dist
       - run: npm run smoke
@@ -38,7 +42,7 @@ jobs:
           name: installer
           path: dist/*.exe
           if-no-files-found: error
-  # Someone who has the last version (0.4.0, still under its old name) installs this one over it.
+  # Someone who has the last version (0.5.0) installs this one over it.
   upgrade:
     needs: build
     runs-on: windows-latest
@@ -61,7 +65,7 @@ jobs:
         with:
           name: installer
           path: old
-          run-id: 52390224083
+          run-id: 52400312428
           github-token: ${{ github.token }}
       - run: node test/upgrade.js
       - uses: actions/upload-artifact@v4
