@@ -13,9 +13,17 @@
   },
   "build": {
     "appId": "io.github.lvlclmigi.fangameshelf",
-    "files": ["src/**/*", "package.json"],
-    "directories": { "output": "dist", "buildResources": "build" },
-    "win": { "icon": "build/icon.png" },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.png"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
@@ -25,6 +33,7 @@
     }
   },
   "devDependencies": {
+    "7z-bin": "26.6.1",
     "electron": "45.8.2",
     "electron-builder": "26.18.0"
   }

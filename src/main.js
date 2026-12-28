@@ -11,6 +11,8 @@ const detect = require('./lib/detect')
 const saves = require('./lib/saves')
 const sprites = require('./lib/sprites')
 const web = require('./lib/web')
+const dex = require('./lib/dex')
+const installer = require('./lib/install')
 
 if (process.env.SHELF_DATA) app.setPath('userData', process.env.SHELF_DATA)
 if (!app.requestSingleInstanceLock()) app.quit()
@@ -21,13 +23,14 @@ let win, lib
 const running = new Map()
 const PIC = /\.(png|jpe?g|gif|webp|bmp)$/i
 const FONT = /\.(ttf|otf|woff2?)$/i
-const FIELDS = ['title', 'synopsis', 'developer', 'sourceUrl', 'notes', 'status', 'favorite']
+const FIELDS = ['title', 'synopsis', 'developer', 'sourceUrl', 'notes', 'status', 'favorite', 'spoilers']
 
 const send = m => { if (win && !win.isDestroyed()) win.webContents.send('event', m) }
 const roots = () => ({
   appData: app.getPath('appData'),
   savedGames: path.join(process.env.USERPROFILE || os.homedir(), 'Saved Games')
 })
+const installDir = () => lib.data.settings.installDir || path.join(app.getPath('home'), 'Games', 'Fangame Shelf')
 const originals = g => path.join(lib.dir, 'originals', g.id)
 const backups = g => path.join(lib.dir, 'backups', g.id)
 const stamp = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 23).replace(/[:.]/g, '-').replace('T', '_')
@@ -37,6 +40,7 @@ function state() {
   return {
     games: lib.data.games.map(g => ({ ...g, running: running.has(g.id), missing: !fss.existsSync(g.exe) })),
     folders: lib.data.folders, fonts: lib.data.fonts, settings: lib.data.settings,
+    installDir: installDir(),
     exe: process.env.PORTABLE_EXECUTABLE_FILE || app.getPath('exe'), version: app.getVersion()
   }
 }
@@ -93,6 +97,41 @@ async function scanFolder(dir) {
   const added = await addFound(good)
   send({ type: 'progress', text: null })
   return { added, found: good.length, others: found.filter(f => !f.essentials && !lib.has(f.dir)) }
+}
+
+let unpacking = null
+async function installArchive(file, password) {
+  if (unpacking) throw new Error('Another game is still being unpacked')
+  const name = path.basename(file)
+  unpacking = new AbortController()
+  const say = n => send({ type: 'progress', text: `Unpacking ${name}${n == null ? '' : `, ${n}%`}`, cancel: true })
+  try {
+    say()
+    const found = await installer.unpack(file, installDir(), { password, onProgress: say, signal: unpacking.signal })
+    await addFound(found)
+    watchInstallDir()
+    return { titles: found.map(f => f.title) }
+  } catch (e) {
+    if (e.code === 'PASSWORD') return { password: true, wrong: !!password }
+    if (e.code === 'CANCELLED') return { cancelled: true }
+    throw e
+  } finally { unpacking = null; send({ type: 'progress', text: null }); commit() }
+}
+function watchInstallDir() { if (!lib.data.folders.includes(installDir())) lib.data.folders.push(installDir()) }
+
+async function moveIn(g) {
+  notRunning(g)
+  if (inside(g.dir, app.getPath('exe'))) throw new Error('Fangame Shelf itself is inside that folder')
+  const old = g.dir
+  try {
+    const r = await installer.move(old, g.title, installDir(), { discard: d => shell.trashItem(d), onProgress: t => send({ type: 'progress', text: `${t}: ${g.title}` }) })
+    g.exe = path.join(r.dir, path.relative(old, g.exe))
+    if (g.saveDir && inside(old, g.saveDir)) g.saveDir = path.join(r.dir, path.relative(old, g.saveDir))
+    g.dir = r.dir
+    watchInstallDir()
+    lib.data.folders = lib.data.folders.filter(f => f !== old)
+    return r.kept
+  } finally { send({ type: 'progress', text: null }); commit() }
 }
 
 async function pickPictures(title, multi) {
@@ -212,10 +251,52 @@ const api = {
     for (const d of lib.data.folders) added += (await scanFolder(d)).added
     commit(); return added
   },
+  // Sorts whatever was dropped on the window into archives and folders of games.
+  async sort(paths) {
+    const out = { archives: [], games: [], others: [], unknown: [] }
+    for (const p of paths) {
+      const st = await fs.stat(p).catch(() => null)
+      if (st?.isFile() && installer.ARCHIVE.test(p)) { out.archives.push(p); continue }
+      const dir = st?.isDirectory() ? p : /\.exe$/i.test(p) ? path.dirname(p) : null
+      const found = dir ? await detect.scan(dir) : []
+      if (!found.length) out.unknown.push(path.basename(p))
+      for (const f of found) (f.essentials ? out.games : out.others).push({ ...f, shelved: lib.has(f.dir), inLibrary: inside(installDir(), f.dir) })
+    }
+    return out
+  },
+  async pickArchives() {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose downloaded games', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Archives', extensions: ['zip', 'rar', '7z', '001'] }] })
+    return r.canceled ? [] : r.filePaths
+  },
+  async pickFolder() {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose a game folder, or a folder of games', properties: ['openDirectory'] })
+    return r.canceled ? [] : r.filePaths
+  },
+  installArchive,
+  cancelUnpack() { unpacking?.abort() },
+  async addGames(dirs, move) {
+    const kept = []
+    let n = 0
+    for (const d of dirs) {
+      const f = await detect.inspect(d)
+      if (!f) continue
+      n += await addFound([f])
+      const g = lib.data.games.find(x => path.resolve(x.dir) === path.resolve(f.dir))
+      if (move && g) { const k = await moveIn(g); if (k) kept.push(k) }
+    }
+    commit(); return { added: n, kept }
+  },
+  moveGame: id => moveIn(lib.game(id)),
+  async pickInstallDir() {
+    const r = await dialog.showOpenDialog(win, { title: 'Choose where games are installed', defaultPath: installDir(), properties: ['openDirectory', 'createDirectory'] })
+    if (!r.canceled) { lib.data.settings.installDir = r.filePaths[0]; commit() }
+  },
+  openInstallDir() { fss.mkdirSync(installDir(), { recursive: true }); shell.openPath(installDir()) },
+  async dex(id) { const g = lib.game(id); return dex.read(g, await saves.locate(g, roots()), originals(g)) },
   dropFolder(dir) { lib.data.folders = lib.data.folders.filter(f => f !== dir); commit() },
   updateGame(id, patch) {
     const g = lib.game(id)
-    for (const k of FIELDS) if (k in patch) g[k] = k === 'favorite' ? !!patch[k] : String(patch[k]).slice(0, 20000)
+    for (const k of FIELDS) if (k in patch) g[k] = ['favorite', 'spoilers'].includes(k) ? !!patch[k] : String(patch[k]).slice(0, 20000)
     commit()
   },
   removeGame(id) { const g = lib.game(id); notRunning(g); lib.data.games = lib.data.games.filter(x => x !== g); commit() },
@@ -421,6 +502,13 @@ const ours = url => url.startsWith(pathToFileURL(path.join(__dirname, 'ui', 'ind
 app.whenReady().then(() => {
   lib = new Library(app.getPath('userData'))
   protocol.handle('shelf', async req => {
+    const u = new URL(req.url)
+    if (u.host === 'packed') { // a picture inside a packed game
+      const [id, name] = u.pathname.slice(1).split('/').map(decodeURIComponent)
+      const g = lib.data.games.find(x => x.id === id)
+      const data = g && PIC.test(name) ? await dex.packedFile(g, name).catch(() => null) : null
+      return data && imageExt(data) ? new Response(data, { headers: { 'content-type': 'image/' + imageExt(data).slice(1) } }) : new Response('Missing', { status: 404 })
+    }
     const p = decodeURIComponent(new URL(req.url).pathname.slice(1))
     if (!allowed(p)) return new Response('Not allowed', { status: 403 })
     try {

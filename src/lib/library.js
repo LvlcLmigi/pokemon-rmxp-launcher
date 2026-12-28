@@ -6,7 +6,7 @@ const crypto = require('crypto')
 const DEFAULTS = {
   headingFont: 'Fredoka', bodyFont: 'Figtree', textScale: 100,
   wall: 'lagoon', boxShape: 'tall', onLaunch: 'minimize',
-  startFullscreen: false, backupBeforePlay: true, onlineLookup: true
+  startFullscreen: false, backupBeforePlay: true, installDir: '', onlineLookup: true
 }
 
 class Library {
@@ -42,7 +42,7 @@ class Library {
     if (this.has(found.dir)) return null
     const g = {
       id: crypto.randomUUID().slice(0, 8), ...found,
-      synopsis: '', developer: '', sourceUrl: '', notes: '', status: '', favorite: false,
+      synopsis: '', developer: '', sourceUrl: '', notes: '', status: '', favorite: false, spoilers: false,
       cover: null, art: null, tone: null, shots: [], saveDir: null,
       added: Date.now(), lastPlayed: null, playSeconds: 0, sessions: 0
     }

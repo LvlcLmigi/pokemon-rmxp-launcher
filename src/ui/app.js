@@ -5,8 +5,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const media = (p, v = '') => `shelf://media/${encodeURIComponent(p)}${v ? `?v=${v}` : ''}`
 
 let S = null
-const V = { page: 'shelf', id: null, tab: 'about', q: '', sort: 'recent', only: '', folder: null, find: '', limit: 120 }
-let saveData = null, folderData = null, spriteData = null, spriteVersion = 1, systemFonts = null
+const V = { page: 'shelf', id: null, tab: 'about', q: '', sort: 'recent', only: '', folder: null, find: '', limit: 120, dexSave: '', dexShow: '', dexFind: '' }
+let dexData = null, saveData = null, folderData = null, spriteData = null, spriteVersion = 1, systemFonts = null
 
 const WALLS = { lagoon: 'Lagoon', berry: 'Berry', sky: 'Sky', plaster: 'Plaster', night: 'Night' }
 const SHAPES = { tall: ['Tall box', '2/3', 11, 17], case: ['Handheld case', '1.12/1', 14, 19], square: ['Square box', '1/1', 13, 18] }
@@ -83,7 +83,7 @@ function visibleGames() {
 function rows() {
   const list = visibleGames()
   if (!S.games.length) {
-    return `<div class="empty"><h2>Your shelf is ready</h2><p>Choose the folder where you keep your Pokémon Essentials games. Every game inside it gets its own box here.</p><button class="red" data-act="addFolder" data-key="add">Choose games folder</button></div><div class="row"></div>`
+    return `<div class="empty"><h2>Your shelf is ready</h2><p>Drop a downloaded game here (.zip, .rar or .7z), or a folder that already has games in it. Each game gets its own box.</p><button class="red" data-act="addGames" data-key="add">Add games</button></div><div class="row"></div>`
   }
   if (!list.length) return '<div class="empty"><h2>Nothing matches</h2><p>Try a different search or filter.</p></div>'
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
@@ -107,12 +107,12 @@ function shelfPage() {
     <select id="only" aria-label="Show" data-key="only">${opt('', 'All games', V.only)}${opt('fav', 'Favorites', V.only)}${STATUS.slice(1).map(s => opt(s, s, V.only)).join('')}</select>
     <select id="sort" aria-label="Sort" data-key="sort">${opt('recent', 'Last played', V.sort)}${opt('name', 'Name', V.sort)}${opt('time', 'Time played', V.sort)}${opt('added', 'Newest here', V.sort)}</select>
     <button data-act="lookupAll" data-key="lk">Find info</button>
-    <button data-act="addFolder" data-key="add">Add games</button>` : ''}
+    <button data-act="addGames" data-key="add">Add games</button>` : ''}
     <button data-act="settings" data-key="set">Settings</button></div>
     <div class="wall" data-scroll="wall">${rows()}</div></div>`
 }
 
-const TABS = { about: 'About', saves: 'Saves', sprites: 'Sprites', edit: 'Edit' }
+const TABS = { about: 'About', dex: 'Pokédex', saves: 'Saves', sprites: 'Other graphics', edit: 'Edit' }
 
 function gamePage(g) {
   return `<div class="page"><aside class="side" style="${toneStyle(g)}">
@@ -124,7 +124,7 @@ function gamePage(g) {
     </aside><main class="paper" data-scroll="paper${V.tab}"><h1>${esc(g.title)}</h1>
     <p class="sub">${[g.developer && `By ${esc(g.developer)}`, esc(g.status)].filter(Boolean).join(', ') || 'Pokémon Essentials game'}</p>
     <div class="tabs" role="tablist">${Object.entries(TABS).map(([k, v]) => `<button role="tab" aria-selected="${V.tab === k}" data-act="tab" data-tab="${k}" data-key="t${k}">${v}</button>`).join('')}</div>
-    ${{ about, saves: savesTab, sprites: spritesTab, edit }[V.tab](g)}</main></div>`
+    ${{ about, dex: dexTab, saves: savesTab, sprites: spritesTab, edit }[V.tab](g)}</main></div>`
 }
 
 function about(g) {
@@ -144,6 +144,7 @@ function edit(g) {
   <button class="red">Save changes</button></form>
   <h2>Box art</h2><p class="sub">Without your own art, the box is made from the game's title picture.</p>
   <div class="bar"><button data-act="pickCover" data-key="pc">Choose box art</button>${g.cover ? '<button data-act="clearCover" data-key="cc">Go back to the made box</button>' : ''}</div>
+  <h2>Location</h2><p><code>${esc(g.dir)}</code></p><div class="bar"><button data-act="moveIn" data-key="mv" ${g.running || g.missing ? 'disabled' : ''}>Move to my library folder</button></div>
   <h2>Remove</h2><p class="sub">This takes the box off the shelf. The game and its saves stay on your computer.</p><div class="bar"><button data-act="remove" data-key="rm">Remove from shelf</button></div>`
 }
 
@@ -163,6 +164,42 @@ function savesTab() {
   <h2>Backups</h2>${d.backups.length ? `<div class="lines">${d.backups.map((b, i) => `<div><span>${moment(b.when)}, ${esc(b.file)}<br><span class="sub">${kinds[b.kind] || ''}</span></span><button data-act="restore" data-i="${i}" data-key="r${i}">Restore</button><button data-act="dropBackup" data-i="${i}" data-key="d${i}">Delete</button></div>`).join('')}</div>` : '<p class="sub">None yet. A backup is made each time you press Play.</p>'}`
 }
 const monName = p => p.speciesName || (typeof p.species === 'number' ? `No. ${p.species}` : nice(p.species))
+
+// 2 caught, 1 seen, 0 neither
+function dexState() {
+  const use = dexData.saves.filter(s => !V.dexSave || s.file === V.dexSave)
+  const seen = new Set(use.flatMap(s => s.seen)), owned = new Set(use.flatMap(s => s.owned))
+  const has = (set, e) => set.has(e.key) || set.has(e.internal)
+  return e => (has(owned, e) ? 2 : has(seen, e) ? 1 : 0)
+}
+const dexPic = p => (p.packed ? `shelf://packed/${V.id}/${encodeURIComponent(p.packed)}` : media(p.path, spriteVersion))
+function dexGrid(g) {
+  const st = dexState(), q = V.dexFind.trim().toLowerCase()
+  const cards = dexData.entries.map((e, i) => {
+    const s = st(e), open = g.spoilers || s > 0, name = open ? e.name : '???'
+    if (V.dexShow && s !== Number(V.dexShow)) return ''
+    if (q && !name.toLowerCase().includes(q) && String(e.num) !== q) return ''
+    const p = e.pics[e.main]
+    return `<button class="mono ${open ? '' : 'hid'}" data-act="dexMon" data-i="${i}" data-key="x${i}" aria-label="No. ${e.num} ${esc(open ? name : 'not seen yet')}${s === 2 ? ', caught' : ''}"><span class="num">${String(e.num).padStart(3, '0')}</span>${s === 2 ? '<i class="ball"></i>' : ''}<span class="frame">${p ? `<img loading="lazy" src="${dexPic(p)}" alt="">` : '<em>?</em>'}</span><b>${esc(name)}</b></button>`
+  }).join('')
+  return cards || '<p class="sub">Nothing matches.</p>'
+}
+function dexTab(g) {
+  const d = dexData
+  if (!d) return '<p class="sub">Reading the Pokédex</p>'
+  if (!d.entries.length) return '<p class="sub">This game\'s Pokémon list could not be read. It may store its data in its own way.</p>'
+  const st = dexState(), n = [0, 0, 0]
+  d.entries.forEach(e => n[st(e)]++)
+  const pc = x => (100 * x / d.entries.length).toFixed(1)
+  return `<div class="tally"><b>${n[2]}</b> caught <b>${n[1] + n[2]}</b> seen <span class="sub">of ${d.entries.length}</span></div>
+  <div class="meter"><i style="width:${pc(n[2])}%"></i><i style="width:${pc(n[1])}%"></i></div>
+  ${d.saves.length ? '' : '<p class="sub">No readable save was found, so everything counts as not seen yet.</p>'}
+  <div class="bar"><input id="dexFind" type="search" placeholder="Name or number" aria-label="Search the Pokédex" data-key="dexFind" value="${esc(V.dexFind)}">
+  <select id="dexShow" aria-label="Show" data-key="dexShow">${opt('', 'Show all', V.dexShow)}${opt('2', 'Caught', V.dexShow)}${opt('1', 'Seen, not caught', V.dexShow)}${opt('0', 'Not seen', V.dexShow)}</select>
+  ${d.saves.length > 1 ? `<select id="dexSave" aria-label="Save" data-key="dexSave">${opt('', 'All saves together', V.dexSave)}${d.saves.map(s => opt(s.file, `${s.name || 'Save'} (${s.file})`, V.dexSave)).join('')}</select>` : ''}
+  <button data-act="spoilers" data-key="spo" aria-pressed="${!!g.spoilers}">${g.spoilers ? 'Spoiler mode is on' : 'Spoiler mode is off'}</button></div>
+  <div class="dex">${dexGrid(g)}</div>`
+}
 
 function spritesTab(g) {
   if (!folderData) return '<p class="sub">Reading pictures</p>'
@@ -195,7 +232,8 @@ function settingsPage() {
   <h2>Playing</h2><label>When a game starts<select data-set="onLaunch" id="set-onLaunch" data-key="onLaunch">${opt('minimize', 'Minimize the shelf, and bring it back after', s.onLaunch)}${opt('stay', 'Leave the shelf open', s.onLaunch)}</select></label>
   ${check('backupBeforePlay', 'Back up saves before every session (keeps the last 10 for each save)')}
   ${check('startFullscreen', 'Open in full screen')}${check('onlineLookup', 'Allow automatic lookups on Eevee Expo')}
-  <h2>Game folders</h2><div class="lines">${S.folders.map((f, i) => `<div><code>${esc(f)}</code><button data-act="dropFolder" data-i="${i}" data-key="df${i}">Forget</button></div>`).join('')}</div>
+  <h2>Library folder</h2><p class="sub">Archives are unpacked here, and games you move go here.</p><p style="margin-top:.5rem"><code>${esc(S.installDir)}</code></p><div class="bar"><button data-act="pickInstallDir" data-key="pid">Change</button><button data-act="openInstallDir" data-key="oid">Open it</button></div>
+  <h2>Folders to check for games</h2><div class="lines">${S.folders.map((f, i) => `<div><code>${esc(f)}</code><button data-act="dropFolder" data-i="${i}" data-key="df${i}">Forget</button></div>`).join('')}</div>
   <div class="bar"><button data-act="addFolder" data-key="add">Add a folder</button>${S.folders.length ? '<button data-act="rescan" data-key="rs">Check for new games</button>' : ''}</div>
   <h2>Add to Steam</h2><ol><li>In Steam, open the Games menu and choose "Add a Non-Steam Game to My Library".</li><li>Tick Fangame Shelf in the list, or press Browse and pick the file below.</li><li>Press "Add Selected Programs".</li></ol>
   <p><code>${esc(S.exe)}</code></p><div class="bar"><button data-act="copyExe" data-key="ce">Copy the path</button><button data-act="showExe" data-key="sh">Show the file</button></div>
@@ -228,6 +266,7 @@ function go(page, extra = {}) {
   render()
 }
 async function loadSaves() { const id = V.id; saveData = null; const d = await call('saves', id); if (V.id === id) { saveData = d; if (V.tab === 'saves') refresh() } }
+async function loadDex() { const id = V.id; const d = await call('dex', id); if (V.id === id) { dexData = d; if (V.tab === 'dex') refresh() } }
 async function loadFolder(dir) { V.folder = dir; V.find = ''; V.limit = 120; spriteData = null; const d = await call('sprites', V.id, dir); if (V.folder === dir) { spriteData = d; refresh() } }
 async function reloadSprites() { spriteVersion++; spriteData = await call('sprites', V.id, V.folder); refresh() }
 
@@ -298,11 +337,72 @@ async function sprite(rel) {
   if (c === 'replace') {
     const out = await call('replaceSprite', V.id, rel)
     if (!out) return
-    toast(out.sameSize ? 'Sprite replaced. The original is kept safe' : `Replaced, but the size differs (${out.old.w}×${out.old.h} before, ${out.now.w}×${out.now.h} now), so it may look off in the game`, !out.sameSize)
+    tellSwap(out)
     await reloadSprites()
   }
 }
 dlg.addEventListener('load', e => { if (e.target.id === 'big') $('#dims').textContent = `${e.target.naturalWidth} × ${e.target.naturalHeight} pixels` }, true)
+
+async function dexMon(i, reveal) {
+  const e = dexData.entries[i], st = dexState()(e), open = reveal || st > 0
+  const big = e.pics[e.main]
+  if (!open) {
+    const r = await show(`<h2>No. ${e.num}: not seen yet</h2><div class="mystery">${big ? `<img src="${dexPic(big)}" alt="">` : '?'}</div><div class="end"><button value="reveal">Show it anyway</button><button class="red" value="">Close</button></div>`)
+    if (r) await dexMon(i, true)
+    return
+  }
+  const r = await show(`<h2>No. ${e.num}: ${esc(e.name)}</h2><p class="sub">${st === 2 ? 'Caught' : st ? 'Seen, not caught' : 'Not seen yet'}. ${e.pics.some(p => p.packed) ? 'This game keeps its sprites in a packed file, so they can be viewed but not replaced.' : 'Replacing a sprite keeps the original, so you can always put it back.'}</p>
+  <div class="variants">${e.pics.map((p, j) => `<figure><div class="frame"><img loading="lazy" src="${dexPic(p)}" alt=""></div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed ? '' : `<button value="replace:${j}">Replace</button>${p.changed ? `<button value="restore:${j}">Put original back</button>` : ''}<button value="export:${j}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}
+  <div class="end"><button class="red" value="">Close</button></div>`, true)
+  if (!r) return
+  const [what, j] = r.choice.split(':'), p = e.pics[j]
+  try {
+    if (what === 'export' && await call('exportSprite', V.id, p.rel)) toast('Exported')
+    if (what === 'restore') { await call('restoreSprite', V.id, p.rel); toast('Original restored') }
+    if (what === 'replace') tellSwap(await call('replaceSprite', V.id, p.rel))
+  } catch {}
+  if (what !== 'export') { spriteVersion++; await loadDex() }
+  await dexMon(i, true)
+}
+function tellSwap(out) {
+  if (out) toast(out.sameSize ? 'Sprite replaced. The original is kept safe' : `Replaced, but the size differs (${out.old.w}×${out.old.h} before, ${out.now.w}×${out.now.h} now), so it may look off in the game`, !out.sameSize)
+}
+
+// ---- adding games ------------------------------------------------------------
+async function takeIn(paths) {
+  if (!paths.length) return
+  const r = await call('sort', paths)
+  if (r.unknown.length && !r.archives.length && !r.games.length && !r.others.length) return toast(`No RPG Maker XP game was found in ${r.unknown.join(', ')}`, true)
+  const done = []
+  for (const file of r.archives) {
+    try {
+      let out = await call('installArchive', file)
+      while (out.password) {
+        const a = await show(`<h2>This archive has a password</h2><p>${out.wrong ? 'That password did not work. ' : ''}${esc(file.split(/[\\/]/).pop())}</p><label>Password<input name="pw" id="pw" autofocus required></label><div class="end"><button value="" formnovalidate>Skip</button><button class="red" value="ok">Unpack</button></div>`)
+        if (!a) break
+        out = await call('installArchive', file, a.form.get('pw'))
+      }
+      done.push(...out.titles || [])
+    } catch {}
+  }
+  const fresh = r.games.filter(g => !(g.shelved && g.inLibrary)), others = r.others.filter(g => !g.shelved)
+  if (fresh.length || others.length) {
+    const row = (g, on) => `<label class="check"><input type="checkbox" name="g" value="${esc(g.dir)}" ${on ? 'checked' : ''}><span>${esc(g.title)}<br><code>${esc(g.dir)}</code></span></label>`
+    const a = await show(`<h2>${plural(fresh.length + others.length, 'game')} found</h2>${fresh.map(g => row(g, true)).join('')}${others.length ? `<p>These are RPG Maker XP games, but don't look like Pokémon Essentials:</p>${others.map(g => row(g, false)).join('')}` : ''}
+    <p class="sub">Moving puts each game's folder in ${esc(S.installDir)}, saves included.</p><div class="end"><button value="">Cancel</button><button value="stay">Leave them where they are</button><button class="red" value="move">Move to my library</button></div>`)
+    if (a) {
+      const dirs = a.form.getAll('g')
+      const out = await call('addGames', dirs, a.choice === 'move')
+      if (out.kept.length) return toast(`Copied, but the old folder could not be removed: ${out.kept.join(', ')}`, true)
+      done.push(...[...fresh, ...others].filter(g => dirs.includes(g.dir)).map(g => g.title))
+    }
+  } else if (r.games.length && !r.archives.length) toast('Already on the shelf')
+  if (done.length) toast(`Added ${done.length > 3 ? plural(done.length, 'game') : done.join(', ')}`)
+}
+async function addGames() {
+  const r = await show(`<h2>Add games</h2><p>You can also drop archives or folders straight onto the shelf.</p><div class="bar"><button class="red" value="zip" autofocus>Install from .zip, .rar or .7z</button><button value="folder">Add a folder</button></div><p class="sub">Games are installed in ${esc(S.installDir)}. You can change that in Settings.</p><div class="end"><button value="">Cancel</button></div>`)
+  if (r) await takeIn(await call(r.choice === 'zip' ? 'pickArchives' : 'pickFolder'))
+}
 
 async function addFolder(dir) {
   const r = await call('addFolder', dir)
@@ -322,16 +422,20 @@ const act = {
   addFolder: () => addFolder(),
   settings: () => { scrolls.settings = 0; go('settings') },
   back: () => { const id = V.id; go('shelf'); app.querySelector(`[data-key="g${id}"]`)?.focus() },
-  open: d => { saveData = folderData = spriteData = null; for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0; go('game', { id: d.id, tab: 'about' }); app.querySelector('.play')?.focus({ preventScroll: true }) },
+  open: d => { dexData = saveData = folderData = spriteData = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '' }); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0; go('game', { id: d.id, tab: 'about' }); app.querySelector('.play')?.focus({ preventScroll: true }) },
   async tab(d) {
     dirty = false; V.tab = d.tab; render()
+    if (d.tab === 'dex') await loadDex()
     if (d.tab === 'saves') await loadSaves()
     if (d.tab === 'sprites' && !folderData) {
-      folderData = await call('spriteFolders', V.id)
-      if (folderData.length) await loadFolder((folderData.find(f => /Front$|Battlers$/i.test(f.dir)) || folderData[0]).dir); else refresh()
+      folderData = (await call('spriteFolders', V.id)).filter(f => !/^Pokemon\/(Front|Back|Icons)/i.test(f.dir))
+      if (folderData.length) await loadFolder((folderData.find(f => /^(Trainers|Characters)$/i.test(f.dir)) || folderData[0]).dir); else refresh()
     }
   },
   play: () => call('launch', V.id),
+  addGames, dexMon: d => dexMon(Number(d.i), game().spoilers), spoilers: () => call('updateGame', V.id, { spoilers: !game().spoilers }),
+  async moveIn() { const k = await call('moveGame', V.id); toast(k ? `Copied, but the old folder could not be removed: ${k}` : 'Moved to your library', !!k) },
+  pickInstallDir: () => call('pickInstallDir'), openInstallDir: () => call('openInstallDir'),
   async capture() { await call('launch', V.id, true); toast('Let the game reach its title screen. Pictures are taken over the first 30 seconds.') },
   favorite: () => call('updateGame', V.id, { favorite: !game().favorite }),
   gameFolder: () => call('openGameFolder', V.id),
@@ -382,12 +486,13 @@ app.addEventListener('click', async e => {
 })
 app.addEventListener('input', e => {
   if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows() }
+  if (e.target.id === 'dexFind') { V.dexFind = e.target.value; $('.dex').innerHTML = dexGrid(game()) }
   if (e.target.id === 'find') { V.find = e.target.value; V.limit = 120; render() }
   if (e.target.closest('#editForm')) dirty = true
 })
 app.addEventListener('change', e => {
   const t = e.target
-  if (t.id === 'sort' || t.id === 'only') { V[t.id] = t.value; render() }
+  if (['sort', 'only', 'dexShow', 'dexSave'].includes(t.id)) { V[t.id] = t.value; render() }
   if (t.dataset.set) call('settings', { [t.dataset.set]: t.type === 'checkbox' ? t.checked : t.dataset.set === 'textScale' ? Number(t.value) : t.value }).catch(() => {})
 })
 app.addEventListener('submit', async e => {
@@ -397,11 +502,13 @@ app.addEventListener('submit', async e => {
   await call('updateGame', V.id, Object.fromEntries(new FormData(e.target)))
   toast('Saved')
 })
-addEventListener('dragover', e => e.preventDefault())
+addEventListener('dragover', e => { e.preventDefault(); if (e.dataTransfer.types.includes('Files')) document.body.classList.add('drop') })
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drop') })
 addEventListener('drop', e => {
   e.preventDefault()
-  const f = e.dataTransfer.files[0]
-  if (f && V.page === 'shelf') addFolder(shelf.pathOf(f)).catch(() => {})
+  document.body.classList.remove('drop')
+  const paths = [...e.dataTransfer.files].map(shelf.pathOf).filter(Boolean)
+  if (paths.length && !dlg.open) { if (V.page !== 'shelf') go('shelf'); takeIn(paths).catch(() => {}) }
 })
 let sizing
 addEventListener('resize', () => { clearTimeout(sizing); sizing = setTimeout(() => { if (V.page === 'shelf') render() }, 80) })
@@ -459,6 +566,7 @@ requestAnimationFrame(pad)
 
 shelf.on(m => {
   if (m.type === 'state') { S = m.state; refresh() }
-  if (m.type === 'progress') { const p = $('#progress'); p.hidden = !m.text; p.textContent = m.text || '' }
+  if (m.type === 'progress') { const p = $('#progress'); p.hidden = !m.text; p.textContent = m.text || ''
+    if (m.cancel) { const b = document.createElement('button'); b.textContent = 'Cancel'; b.onclick = () => call('cancelUnpack'); p.append(b) } }
 })
 call('state').then(s => { S = s; render() })
