@@ -19,5 +19,6 @@ fs.copyFileSync(made.find(f => f.endsWith('.gba')), path.join(work, 'roms/Pokemo
   const all = await p.evaluate(() => S.games.map(g => [g.title, g.sourceUrl, g.synopsis.slice(0, 90), g.shots.length]))
   for (const g of all) console.log(JSON.stringify(g))
   await p.waitForTimeout(1500); await p.screenshot({ path: 'smoke/found.png' }); await app.close()
-  console.log(all.filter(g => g[2]).length, 'of', all.length, 'found')
+  console.log(all.filter(g => g[2]).length, 'of', all.length, 'found,', all.filter(g => g[3]).length, 'with pictures')
+  if (!all.some(g => g[3])) throw new Error('No pictures could be fetched')
 })().catch(e => { console.log(e); process.exit(1) })

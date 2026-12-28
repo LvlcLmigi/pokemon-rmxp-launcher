@@ -66,7 +66,9 @@ async function text(url) {
 
 async function download(url, referrer) {
   if (!isWeb(url)) throw new Error('That is not a web address')
-  const r = await webSession().fetch(url, { headers: referrer ? { Referer: referrer } : {}, signal: AbortSignal.timeout(25000) })
+  // Chromium refuses the request if a whole page address goes to another site, or anything of a secure page to an insecure one.
+  const from = isWeb(referrer) && (/^https:/i.test(url) || /^http:/i.test(referrer)) ? { Referer: new URL(referrer).origin + '/' } : {}
+  const r = await webSession().fetch(url, { headers: from, signal: AbortSignal.timeout(25000) })
   if (!r.ok) throw new Error(`The site answered ${r.status}`)
   if (Number(r.headers.get('content-length')) > 2e7) throw new Error('That picture is too large')
   const data = Buffer.from(await r.arrayBuffer())
