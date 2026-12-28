@@ -3,8 +3,9 @@
 function extract() {
   const clean = s => (s || '').replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
   const meta = p => document.querySelector(`meta[property="${p}"],meta[name="${p}"]`)?.content || ''
-  const post = document.querySelector(
-    '.message--article .bbWrapper, article.message .bbWrapper, .message-body .bbWrapper, .bbWrapper, .mw-parser-output, #main-article, .formatted_description, [itemprop="articleBody"], article, main') || document.body
+  // The first of these that the page has, from the surest to the vaguest.
+  const post = ['.message--article .bbWrapper', 'article.message .bbWrapper', '.message-body .bbWrapper', '.bbWrapper', '.mw-parser-output', '#main-article', '.formatted_description', '[itemprop="articleBody"]', 'article', 'main']
+    .map(q => (q === '.mw-parser-output' ? [...document.querySelectorAll(q)].sort((a, b) => b.innerText.length - a.innerText.length)[0] : document.querySelector(q))).find(Boolean) || document.body
 
   const lines = clean(post.innerText.replace(/\[(\d+|edit|[a-z])\]/g, '')).split('\n').map(l => l.trim())
   const label = l => l.replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/\s+/g, ' ').trim()

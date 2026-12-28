@@ -45,9 +45,10 @@ app.whenReady().then(async () => {
     for (let p = 1; p <= pages && p <= 60 && Date.now() < until; p++) {
       const r = await patient(SITE + list + (p === 1 ? '' : `page-${p}`), extractListing)
       if (!r) continue
-      read++; pages = Math.max(pages, r.pages)
+      read++; pages = Math.max(pages, r.pages); const had = byUrl.size
       for (const i of r.items) { const u = i.url.replace(/^https:\/\/www\./, 'https://').replace(/(\/threads\/[^/]+\/).*$/, '$1').replace(/[?#].*$/, ''); if (/\/threads\//.test(u)) byUrl.set(u, { t: i.title.replace(/\s+/g, ' ').slice(0, 160), u }) }
       console.log(list, p, 'of', pages, r.items.length, 'items,', byUrl.size, 'games')
+      if (byUrl.size === had && old.games.length) break // the newest come first, so the rest is known already
       await wait(4000)
     }
   }

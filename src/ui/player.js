@@ -32,16 +32,16 @@ async function playInside(capture) {
   } catch (e) { if (!started || mine.gone) await cartOut(); console.warn(e.message) } finally { playEl.removeEventListener('pointerdown', hurry) }
 }
 
-// Where the game goes when nothing of the handheld is shown.
+// Where the game goes when nothing of the handheld is shown. `room` is kept free at the right for buttons.
 function openRect(room = 0) {
   const { fixed } = seat.found || {}, W = innerWidth, H = innerHeight
   if (fixed) return { x: Math.round((W - fixed.w) / 2), y: Math.round((H - fixed.h) / 2), w: fixed.w, h: fixed.h }
-  const a = seat.look.both ? (seat.frame ? 512 / 192 : 2 / 3) : seat.look.aspect, w = Math.min(W - room * 2, H * a), h = w / a
-  return { x: Math.round((W - w) / 2), y: Math.round((H - h) / 2), w: Math.round(w), h: Math.round(h) }
+  const a = seat.look.both ? (seat.frame ? 512 / 192 : 2 / 3) : seat.look.aspect, w = Math.min(W - room, H * a), h = w / a
+  return { x: Math.round(Math.min((W - w) / 2, W - room - w)), y: Math.round((H - h) / 2), w: Math.round(w), h: Math.round(h) }
 }
 const isFull = () => V.view === 'full'
 async function settleScreen(slow) { // moves the handheld, if it shows, and says where the game goes
-  if (isFull() || seat.plain) return openRect(seat.frame ? 0 : 130)
+  if (isFull() || seat.plain) return openRect(seat.frame ? 0 : 104)
   return Room.setView(V.view, seat.found?.fixed, slow)
 }
 function put(r) {
@@ -90,7 +90,7 @@ function drawSeat() {
   const on = seat?.state === 'on', own = seat?.state === 'own', rom = !!seat?.frame
   if (!seat?.ready || seat.leaving) return setHTML(playEl.firstElementChild, '')
   // A game's own window covers its screen completely, so its buttons stay in the space beside it.
-  const r = on && !rom && (isFull() || seat.plain ? openRect(130) : Room.screenRect()), gap = r ? innerWidth - r.x - r.w : 999
+  const r = on && !rom && (isFull() || seat.plain ? openRect(104) : Room.screenRect()), gap = r ? innerWidth - r.x - r.w : 999
   const tight = r && r.y < 90 && gap < 420
   const b = (act, label, more = '') => `<button data-act="${act}" data-key="${act}" ${more}>${label}</button>`
   setHTML(playEl.firstElementChild, `<div class="keys glass ${S.settings.fadeButtons && on ? 'fades' : ''} ${tight ? 'side' : ''}" ${tight ? `style="width:${Math.max(84, gap - 16)}px"` : ''}>${
