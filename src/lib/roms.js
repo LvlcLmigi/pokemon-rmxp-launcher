@@ -11,7 +11,7 @@ const SYSTEMS = {
   gbc: { name: 'Game Boy Color', short: 'GAME BOY COLOR', core: 'gambatte', cart: 'tall', shape: 'brick', ext: ['gbc', 'cgb'] },
   gba: { name: 'Game Boy Advance', short: 'GAME BOY ADVANCE', core: 'mgba', cart: 'wide', shape: 'advance', ext: ['gba', 'agb'] },
   nds: { name: 'Nintendo DS', short: 'NINTENDO DS', core: 'melonds', cart: 'card', shape: 'dual', ext: ['nds', 'srl'] },
-  n64: { name: 'Nintendo 64', short: 'NINTENDO 64', core: 'mupen64plus_next', cart: 'round', shape: 'slab', ext: ['n64', 'z64', 'v64'] },
+  n64: { name: 'Nintendo 64', short: 'NINTENDO 64', core: 'mupen64plus_next', cores: ['mupen64plus_next', 'parallel_n64'], cart: 'round', shape: 'slab', ext: ['n64', 'z64', 'v64'] },
   '3ds': { name: 'Nintendo 3DS', short: 'NINTENDO 3DS', app: 'azahar', cart: 'card', shape: 'dual', ext: ['3ds', 'cci', 'cxi', '3dsx'] },
   gc: { name: 'GameCube', short: 'GAMECUBE', app: 'dolphin', cart: 'disc', shape: 'slab', ext: ['gcm', 'gcz', 'ciso', 'rvz', 'iso'] },
   wii: { name: 'Wii', short: 'WII', app: 'dolphin', cart: 'disc', shape: 'slab', ext: ['wbfs'] }

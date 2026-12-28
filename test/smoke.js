@@ -105,7 +105,7 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     fs.copyFileSync(g.shots[0], path.join(out, 'captured.png'))
 
     // ROMs: each kind is added, played on the handheld, and keeps its save.
-    await p.evaluate(() => call('settings', { onlineLookup: false, view: 'far', player: { shell: '#12848c', second: '#1fa6a8', pattern: 'waves', name: 'TEST PLAYER' } }))
+    await p.evaluate(() => call('settings', { onlineLookup: false, view: 'far', n64core: 'parallel_n64', player: { shell: '#12848c', second: '#1fa6a8', pattern: 'waves', name: 'TEST PLAYER' } }))
     await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
     const taking = p.evaluate(l => takeIn(l), romFiles); await p.click('button[value=move]'); await taking
     assert.equal(await p.evaluate(() => S.games.filter(g => g.system).length), 5); await p.waitForTimeout(500); await shot('roms')
@@ -115,7 +115,7 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
       return app.evaluate(({ nativeImage }, d) => [...nativeImage.createFromBuffer(Buffer.from(d, 'base64')).toBitmap()].slice(0, 3).reverse(), png.toString('base64'))
     }
     const near2 = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 40)
-    for (const [name, want] of [['Advance', [0, 255, 0]], ['Dual', [255, 140, 0]], ['Console', [140, 16, 70]], ['Color', null]]) {
+    for (const [name, want] of [['Advance', [0, 255, 0]], ['Dual', [255, 140, 0]], ['Console', [140, 132, 255]], ['Color', null]]) {
       await p.click(`.slot[aria-label*=${name}]`); await opened(); await p.click('.play')
       await p.waitForFunction(() => seat?.state === 'on' && !Room.busy); await p.waitForTimeout(5500)
       const c = await color(0.5, 0.1); console.log(name, c); await shot(`rom-${name}`)

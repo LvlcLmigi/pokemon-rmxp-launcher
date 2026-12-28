@@ -364,6 +364,7 @@ function settingsPage() {
   <h2>Playing</h2><label>Games play<select data-set="playIn" id="set-playIn" data-key="playIn">${opt('handheld', 'Inside the handheld', s.playIn)}${opt('window', 'In their own window', s.playIn)}</select></label>
   <label>When a game starts in its own window<select data-set="onLaunch" id="set-onLaunch" data-key="onLaunch">${opt('minimize', 'Minimize the shelf, and bring it back after', s.onLaunch)}${opt('stay', 'Leave the shelf open', s.onLaunch)}</select></label>
   ${check('backupBeforePlay', 'Back up saves before every session (keeps the last 10 for each save)')}
+  <label>Nintendo 64 games run in<select data-set="n64core" id="set-n64core" data-key="n64core">${opt('mupen64plus_next', 'Mupen64Plus-Next', s.n64core)}${opt('parallel_n64', 'ParaLLEl N64, if a game looks wrong in the other', s.n64core)}</select></label>
   ${check('fadeButtons', 'Fade the buttons away while playing, until you point at them')}
   ${check('startFullscreen', 'Open in full screen')}${check('onlineLookup', 'Look up new games online: get the game list, and read the page of each game you add')}
   <div class="bar"><button data-act="skins" data-key="skins2">Change how the handheld looks</button></div>

@@ -35,6 +35,7 @@ function prepare(games) {
   return games.map(g => {
     const names = [[key(g.t), 1]], head = g.t.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').split(/\s*[:|–—~]\s*|\s+-\s+/)[0]
     if (head.length < g.t.length) names.push([key(head), 0.93])
+    if (/ \/ /.test(head)) for (const part of head.split(' / ')) names.push([key(part), 0.93])
     const codes = []
     for (const a of g.a || []) if (a.startsWith('code:')) codes.push(a.slice(5)); else names.push([key(a), 1])
     return { g, codes, names: names.filter(n => n[0].length > (g.o ? 0 : 1)) }
@@ -67,9 +68,9 @@ function find(game, ready) {
     if (game.system && !e.g.o) score *= 0.99
     if (score >= 0.5 && score > (best.get(e.g.u + e.g.t)?.score || 0)) best.set(e.g.u + e.g.t, { score, g: e.g })
   }
-  const list = [...best.values()].sort((a, b) => b.score - a.score || a.g.t.length - b.g.t.length), [top, next] = list
+  const list = [...best.values()].sort((a, b) => b.score - a.score || !!b.g.a - !!a.g.a || a.g.t.length - b.g.t.length), [top, next] = list
   const plain = ({ g }) => ({ t: g.t, u: g.u })
-  if (top?.score >= 0.92 && (!next || next.g.u === top.g.u || next.score < top.score - 0.03)) return { hit: plain(top), close: [] }
+  if (top?.score >= 0.92 && (!next || next.g.u === top.g.u || next.score < top.score - 0.03 || (top.g.a && !next.g.a && key(next.g.t) === key(top.g.t)))) // the hand-written list wins over a second page about the same game return { hit: plain(top), close: [] }
   return { hit: null, close: list.slice(0, 5).map(plain) }
 }
 

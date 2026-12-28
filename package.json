@@ -119,6 +119,21 @@
         "filter": [
           "mupen64plus_next.json"
         ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-parallel_n64",
+        "to": "emulator/cores",
+        "filter": [
+          "parallel_n64-wasm.data",
+          "parallel_n64-legacy-wasm.data"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-parallel_n64/reports",
+        "to": "emulator/cores",
+        "filter": [
+          "parallel_n64.json"
+        ]
       }
     ]
   },
@@ -127,6 +142,7 @@
     "@emulatorjs/core-melonds": "4.2.3",
     "@emulatorjs/core-mgba": "4.2.3",
     "@emulatorjs/core-mupen64plus_next": "4.2.3",
+    "@emulatorjs/core-parallel_n64": "4.2.3",
     "@emulatorjs/emulatorjs": "4.2.3",
     "7z-bin": "26.6.1",
     "electron": "45.8.2",

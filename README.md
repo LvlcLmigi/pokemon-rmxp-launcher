@@ -25,7 +25,7 @@ A 3D game room and launcher for RPG Maker XP games made with Pokémon Essentials
 | Game Boy, Game Boy Color | built in (Gambatte) | `.gb` `.gbc` |
 | Game Boy Advance | built in (mGBA) | `.gba` |
 | Nintendo DS | built in (melonDS), both screens, touch with the mouse | `.nds` |
-| Nintendo 64 | built in (Mupen64Plus-Next) | `.n64` `.z64` `.v64` |
+| Nintendo 64 | built in (Mupen64Plus-Next, or ParaLLEl N64 for games that look wrong) | `.n64` `.z64` `.v64` |
 | Nintendo 3DS | in [Azahar](https://azahar-emu.org/), installed by you | `.3ds` `.cci` `.cxi` `.3dsx` |
 | GameCube, Wii | in [Dolphin](https://dolphin-emu.org/), installed by you | `.iso` `.gcm` `.rvz` `.gcz` `.ciso` `.wbfs` |
 
@@ -74,4 +74,4 @@ Every push builds the installer and runs both sets of checks on Windows. The ins
 
 `src/lib` reads and changes game files, `src/main.js` is the only place that touches the system, `src/room` is the 3D room and `src/net` finds other players (both bundled into `src/ui` by `npm run build`), and `src/ui` is the window. Personal data (library, backups, original sprites) lives in `%APPDATA%\Fangame Shelf`, outside the repository.
 
-The room is drawn with [three.js](https://threejs.org) and Windows calls go through [Koffi](https://koffi.dev) (both MIT). Online trading uses Trystero (MIT). ROMs run in [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) (GPL-3.0) with cores from [Gambatte](https://github.com/libretro/gambatte-libretro) (GPL-2.0), [mGBA](https://github.com/libretro/mgba) (MPL-2.0), [melonDS](https://github.com/libretro/melonDS) (GPL-3.0) and [Mupen64Plus-Next](https://github.com/libretro/mupen64plus-libretro-nx) (GPL-2.0). They are separate programs in their own files, unchanged, and each core carries its licence. Unpacking uses [7-Zip](https://www.7-zip.org) (LGPL, with the unRAR restriction). Bundled fonts are under the SIL Open Font License. No game files are included. Pokémon belongs to its owners, and this project is not affiliated with them.
+The room is drawn with [three.js](https://threejs.org) and Windows calls go through [Koffi](https://koffi.dev) (both MIT). Online trading uses Trystero (MIT). ROMs run in [EmulatorJS](https://github.com/EmulatorJS/EmulatorJS) (GPL-3.0) with cores from [Gambatte](https://github.com/libretro/gambatte-libretro) (GPL-2.0), [mGBA](https://github.com/libretro/mgba) (MPL-2.0), [melonDS](https://github.com/libretro/melonDS) (GPL-3.0) and [Mupen64Plus-Next](https://github.com/libretro/mupen64plus-libretro-nx) (GPL-2.0), and [ParaLLEl N64](https://github.com/libretro/parallel-n64) (GPL-2.0). They are separate programs in their own files, unchanged, and each core carries its licence. Unpacking uses [7-Zip](https://www.7-zip.org) (LGPL, with the unRAR restriction). Bundled fonts are under the SIL Open Font License. No game files are included. Pokémon belongs to its owners, and this project is not affiliated with them.

@@ -368,7 +368,7 @@ const romApi = {
     if (!fss.existsSync(g.exe)) throw new Error('The ROM file is missing. It may have been moved or deleted')
     if (lib.data.settings.backupBeforePlay) await backupRom(g, 'auto').catch(() => {})
     running.set(id, 'rom'); playing.set(id, Date.now()); g.lastPlayed = Date.now(); g.sessions++; commit()
-    return { core: S.core, system: g.system, rom: `emu://play/rom/${g.id}/game${path.extname(g.exe).toLowerCase()}`, saves: await roms.readSaves(romDir(g)), state: fss.existsSync(path.join(romDir(g), 'quick.state')) }
+    return { core: S.cores?.includes(lib.data.settings.n64core) ? lib.data.settings.n64core : S.core, system: g.system, rom: `emu://play/rom/${g.id}/game${path.extname(g.exe).toLowerCase()}`, saves: await roms.readSaves(romDir(g)), state: fss.existsSync(path.join(romDir(g), 'quick.state')) }
   },
   async romSave(id, files) { const g = rom(id); if (!playing.has(id)) throw new Error('That game is not running'); await roms.writeSaves(romDir(g), files) },
   romStop(id) {

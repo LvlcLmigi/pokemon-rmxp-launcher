@@ -59,7 +59,7 @@ test('takes saves from other emulators', () => {
 test('serves only the emulator, its cores and the ROM being played', () => {
   const s = p => roms.serve(p, id => (id === 'abc' ? 'THE ROM' : null))
   assert.equal(s('/rom/abc/game.gba'), 'THE ROM'); assert.equal(s('/rom/zzz/game.gba'), null)
-  for (const p of ['/index.html', '/player.js', '/data/emulator.css', '/data/src/emulator.js', '/data/compression/extractzip.js', ...['gambatte', 'mgba', 'melonds', 'mupen64plus_next'].flatMap(c => [`/data/cores/${c}-wasm.data`, `/data/cores/${c}-legacy-wasm.data`, `/data/cores/reports/${c}.json`])]) assert.ok(fs.existsSync(s(p)), p)
+  for (const p of ['/index.html', '/player.js', '/data/emulator.css', '/data/src/emulator.js', '/data/compression/extractzip.js', ...['gambatte', 'mgba', 'melonds', 'mupen64plus_next', 'parallel_n64'].flatMap(c => [`/data/cores/${c}-wasm.data`, `/data/cores/${c}-legacy-wasm.data`, `/data/cores/reports/${c}.json`])]) assert.ok(fs.existsSync(s(p)), p)
   for (const p of ['/', '/data/src/%2e%2e/%2e%2e/package.json', '/data/src/..%2f..%2fx', '/../main.js', '/data/cores/..%2f..%2fx.json']) assert.equal(s(p), null, p)
 })
 
