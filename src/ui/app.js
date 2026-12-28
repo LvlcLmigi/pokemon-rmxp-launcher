@@ -761,11 +761,12 @@ async function playInside(capture) {
   } catch (e) { if (!started) await cartOut(); console.warn(e.message) } finally { playEl.removeEventListener('pointerdown', hurry) }
 }
 async function sit() { // the game has a window, so put it on the screen
-  const f = seat.found
+  const f = seat.found, turn = seat.turn = (seat.turn || 0) + 1 // a newer call takes over from an older one
+  Room.pause(false)
   if (f.kind === 'window') {
     Room.screen('wait', '')
     const r = await Room.setView(V.view, f.fixed)
-    if (!seat) return
+    if (seat?.turn !== turn || seat.leaving) return
     await call('seatPlace', seat.id, r); seat.state = 'on'; Room.pause(true)
   } else {
     seat.state = 'own'; Room.pause(false)
@@ -776,9 +777,10 @@ async function sit() { // the game has a window, so put it on the screen
 }
 async function seatAgain(slow = true) {
   if (!seat?.ready || !Room.device) return
+  const turn = seat.turn = (seat.turn || 0) + 1
   Room.pause(false); drawSeat()
   const r = await Room.setView(V.view, seat.found?.fixed, slow)
-  if (seat?.state === 'on') { await call('seatPlace', seat.id, r); Room.pause(true); drawSeat() }
+  if (seat?.turn === turn && !seat.leaving && seat.state === 'on') { await call('seatPlace', seat.id, r); Room.pause(true); drawSeat() }
 }
 function drawSeat() {
   const on = seat?.state === 'on', own = seat?.state === 'own'

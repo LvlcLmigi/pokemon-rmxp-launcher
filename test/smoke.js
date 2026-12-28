@@ -28,7 +28,7 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
   p.setDefaultTimeout(120000)
   const errors = []
   p.on('pageerror', e => { errors.push(e.message); console.log('page error:', e.stack) })
-  p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.log('page:', m.text().slice(0, 300)) })
+  p.on('console', m => { if (m.type() === 'error') console.log('page:', m.text().slice(0, 300)) })
   app.process().stderr.on('data', d => { const t = String(d).trim(); if (!/gpu|DevTools|viz/i.test(t)) console.log('app:', t.slice(0, 400)) })
   const shot = n => p.screenshot({ path: path.join(out, `${n}.png`) })
   // The whole desktop, since a game's window is not part of the page.
@@ -104,6 +104,6 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     console.log('state', await p.evaluate(() => JSON.stringify({ page: V.page, seat, busy: Room.busy, device: Room.device, calm: Room.isCalm(), toast: document.querySelector('#toast').textContent, running: game()?.running, settings: S.settings })).catch(x => x.message))
     console.log('seats', JSON.stringify(await report().catch(x => x.message)))
     desktop('failed-desktop'); await shot('failed').catch(() => {})
-     process.exitCode = 1
+    process.exitCode = 1
   } finally { await app.close() }
 })()

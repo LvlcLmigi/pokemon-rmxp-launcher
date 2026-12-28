@@ -662,5 +662,7 @@ app.whenReady().then(() => {
 })
 if (process.env.SHELF_DATA) global.shelfSeats = seats // lets the smoke test look
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
+// A game lying over the window must not make Chromium stop drawing the room.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 app.on('before-quit', () => { for (const s of seats.values()) s.end(true); seats.clear() })
 app.on('window-all-closed', () => app.quit())
