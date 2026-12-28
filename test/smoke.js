@@ -64,9 +64,18 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     console.log('seconds for ten frames', await p.evaluate(async () => { const t = performance.now(); for (let i = 0; i < 10; i++) { Room.leanTo(i % 2, 0); await new Promise(requestAnimationFrame) } return (performance.now() - t) / 1000 }))
     await p.evaluate(() => call('settings', { graphics: 'light' })); await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
 
+    const strip = await p.evaluate(() => { // eight frames side by side, as animated sprites often come
+      const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 768; c.height = 96; x.fillStyle = '#c05a2a'
+      for (let i = 0; i < 8; i++) { x.beginPath(); x.ellipse(i * 96 + 48, 58 - i % 4, 26, 30 - i % 4, 0, 0, 7); x.fill() }
+      return c.toDataURL().split(',')[1]
+    })
+    fs.writeFileSync(path.join(lib, 'Pokémon Harbor Light/Graphics/Pokemon/Front/EEVEE.png'), Buffer.from(strip, 'base64'))
     await p.click('.slot[aria-label*=Harbor]'); await opened(); await shot('box')
     await p.click('[data-act=openDex]'); await p.waitForSelector('#dex[data-phase=on]'); await p.waitForTimeout(500)
     assert.equal(await p.locator('.mono').count(), 26)
+    await p.waitForFunction(() => document.querySelector('#dex img[data-frames="8"]'))
+    const frame = () => p.evaluate(() => document.querySelector('#dex img[data-frames="8"]').style.objectViewBox)
+    const first = await frame(); await p.waitForFunction(f => document.querySelector('#dex img[data-frames="8"]').style.objectViewBox !== f, first)
     await shot('pokedex')
     await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('#dex').hidden)
     await p.click('[data-act=openBadges]'); await p.waitForSelector('#badges[data-phase=on]'); await p.waitForTimeout(900); await shot('badges')
@@ -104,6 +113,7 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     console.log('played', g.playSeconds, 'pictures', g.shots.length, 'saves', g.saveDir)
     assert.ok(g.playSeconds >= 9); assert.equal(g.running, false)
     assert.match(g.saveDir || '', /Oddly Named Saves$/)
+    const won = (await p.evaluate(() => call('awards', V.id))).filter(a => a.at).map(a => a.name); console.log('badges', won); assert.ok(won.length >= 1, 'playing earned no badge')
     assert.ok(g.shots.length >= 1, 'no title screen was captured')
     await p.click('[data-tab=saves]'); await p.waitForSelector('.party'); await shot('saves')
     fs.copyFileSync(g.shots[0], path.join(out, 'captured.png'))

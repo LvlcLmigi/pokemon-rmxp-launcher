@@ -215,7 +215,7 @@ let aside = 0
 const far = () => { const a = view.w / view.h, h = 9.75 / 2 / TAN, w = (CASE.width + (me.p ? 2.9 : 0.5)) / 2 / TAN / a; return Math.max(h, w) * (1 + aside * 0.34) }
 function aim() {
   const d = far() * (1 + dolly * 0.38)
-  const mid = look * CASE.gap - (me.p ? 1.3 : 0) + aside * d * TAN * view.w / view.h * 0.4
+  const mid = look * CASE.gap - (me.p ? 1.3 : 0) + aside * d * TAN * view.w / view.h * 0.16
   cam.position.set(mid + lean.x * 0.75, 4.8 + lean.y * 0.4 + dolly * 0.5, d)
   cam.lookAt(mid + lean.x * 0.18, 4.5 - dolly * 0.25, -0.5)
   cam.updateMatrixWorld(); rig.position.copy(cam.position); rig.quaternion.copy(cam.quaternion); rig.updateMatrixWorld()

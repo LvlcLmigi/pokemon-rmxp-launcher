@@ -869,7 +869,7 @@ app.whenReady().then(() => {
       const [id, name] = u.pathname.slice(1).split('/').map(decodeURIComponent)
       const g = lib.data.games.find(x => x.id === id)
       const data = g && PIC.test(name) ? await dex.packedFile(g, name).catch(() => null) : null
-      return data && imageExt(data) ? new Response(data, { headers: { 'content-type': 'image/' + imageExt(data).slice(1) } }) : new Response('Missing', { status: 404 })
+      return data && imageExt(data) ? new Response(data, { headers: { 'content-type': 'image/' + imageExt(data).slice(1), 'access-control-allow-origin': '*' } }) : new Response('Missing', { status: 404 })
     }
     const p = decodeURIComponent(new URL(req.url).pathname.slice(1))
     if (!allowed(p)) return new Response('Not allowed', { status: 403 })

@@ -55,7 +55,7 @@ if (typeof document !== 'undefined') {
     try { return sheetOf(pen.getImageData(0, 0, w / q, h / q).data, w / q, h / q) } catch { return null }
   }
   const draw = (i, s, f) => { const w = i.naturalWidth / s.c, h = i.naturalHeight / s.r; i.style.objectViewBox = `xywh(${f % s.c * w}px ${Math.floor(f / s.c) * h}px ${w}px ${h}px)` }
-  addEventListener('load', e => {
+  document.addEventListener('load', e => {
     const i = e.target
     if (i.tagName !== 'IMG' || !('anim' in i.dataset)) return
     if (!known.has(i.src)) { if (known.size > 6000) known.clear(); known.set(i.src, /\.gif(\?|$)/i.test(i.src) ? null : read(i)) }

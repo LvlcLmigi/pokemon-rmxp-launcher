@@ -173,7 +173,7 @@ function savesTab(g) {
     const n = s.info
     if (!n) return `<div class="save"><h3>${esc(s.file)}</h3><p class="facts">This save can't be read (${esc(s.error)}), but you can still back it up.</p><div class="bar"><button data-act="saveBackup" data-i="${i}" data-key="sb${i}">Back up</button></div></div>`
     return `<div class="save"><h3>${esc(n.name || s.file)}</h3><div class="facts"><span>${esc(s.file)}</span><span>Saved ${moment(s.mtime)}</span>${n.seconds != null ? `<span>${time(n.seconds)} played</span>` : ''}${n.mapName ? `<span>${esc(n.mapName)}</span>` : ''}<span>${plural(n.badges, 'badge')}</span>${n.money != null ? `<span>$${n.money.toLocaleString()}</span>` : ''}</div>
-    <div class="party">${n.party.map(p => `<div class="mon"><i>${p.icon ? `<img data-anim src="${media(p.icon)}" alt="">` : ''}</i><div><b>${esc(p.egg ? 'Egg' : p.name || monName(p))}</b><span>${[p.level && `Lv. ${p.level}`, p.name && !p.egg && monName(p), p.shiny && 'Shiny'].filter(Boolean).map(esc).join(', ')}</span></div></div>`).join('')}</div>
+    <div class="party">${n.party.map(p => `<div class="mon"><i>${p.icon ? `<img data-anim crossorigin="anonymous" src="${media(p.icon)}" alt="">` : ''}</i><div><b>${esc(p.egg ? 'Egg' : p.name || monName(p))}</b><span>${[p.level && `Lv. ${p.level}`, p.name && !p.egg && monName(p), p.shiny && 'Shiny'].filter(Boolean).map(esc).join(', ')}</span></div></div>`).join('')}</div>
     <div class="bar" style="margin:0"><button data-act="saveEdit" data-i="${i}" data-key="se${i}">Edit</button><button data-act="saveBackup" data-i="${i}" data-key="sb${i}">Back up</button><button data-act="saveExport" data-i="${i}" data-key="sx${i}">Export</button><button data-act="saveDelete" data-i="${i}" data-key="sd${i}">Delete</button></div></div>`
   }).join('')
   return `${d.dir ? cards || '<p class="sub">The save folder is empty.</p>' : '<p class="sub">No saves found yet. They show up after you save in the game, or you can point to the folder yourself.</p>'}
@@ -190,7 +190,7 @@ function dexState() {
   return e => (has(owned, e) ? 2 : has(seen, e) ? 1 : 0)
 }
 const crop = p => (p.cell ? ` style="object-view-box:xywh(${p.cell.x}px ${p.cell.y}px ${p.cell.size}px ${p.cell.size}px)"` : '')
-const art = (p, more = 'loading="lazy"') => `<img ${more} ${p.cell ? '' : 'data-anim'} src="${dexPic(p)}"${crop(p)} alt="">`
+const art = (p, more = 'loading="lazy"') => `<img ${more} ${p.cell ? '' : 'data-anim crossorigin="anonymous"'} src="${dexPic(p)}"${crop(p)} alt="">`
 const dexPic = p => (p.packed ? `shelf://packed/${V.id}/${encodeURIComponent(p.packed)}` : media(p.path, spriteVersion))
 function dexGrid(g) {
   if (V.dexShow === 'fused') return fusedGrid()
