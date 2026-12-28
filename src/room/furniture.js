@@ -11,11 +11,11 @@ export const THEMES = {
   night: { wall: '#2b3353', line: '#7f8bc4', kind: 'sprig', wood: '#5f4a56', dark: '#1f1520', floor: ['#4a3a40', '#171016'], rug: ['#6b4a86', '#d8c9ee', '#3b4a86'], curtain: '#4d5a92', trim: '#9aa3c9', night: true }
 }
 export const BOX = { w: 2.02, h: 1.445, d: 0.36 }
-export const CASE = { cols: 4, rows: 3, step: 2.3, pitch: 1.92, base: 1.62, depth: 1.15, side: 0.16, gap: 14.6 }
-CASE.width = CASE.cols * CASE.step + 0.5
-CASE.height = CASE.base + CASE.rows * CASE.pitch + 0.3
+// The bookcase never changes size. It gets more shelves as the library grows.
+export const CASE = { rows: 3, width: 14.2, height: 8.2, base: 0.42, depth: 1.15, side: 0.16, gap: 19.1, pitch: 0 }
+export const setRows = n => { CASE.rows = n; CASE.pitch = (CASE.height - CASE.base - 0.3) / n }
+setRows(3)
 export const shelfY = r => CASE.base + (CASE.rows - 1 - r) * CASE.pitch + 0.1 // row 0 is the top one
-export const slotX = k => (k - (CASE.cols - 1) / 2) * CASE.step
 
 const std = (o) => new THREE.MeshStandardMaterial(o)
 const mesh = (geo, mat, x = 0, y = 0, z = 0, cast = true) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; return m }
@@ -128,22 +128,15 @@ export function filler(M, seed) { const r = rng(seed * 7919 + 13), f = FILL[(see
 // ---- a bookcase ------------------------------------------------------------------
 
 export function bookcase(M, seed) {
-  const g = new THREE.Group(), { width: W, height: H, depth: D, side: S, base: B } = CASE, z = -D / 2
+  const g = new THREE.Group(), { width: W, height: H, depth: D, side: S } = CASE, z = -D / 2
   for (const s of [-1, 1]) g.add(board(S, H, D, M.wood, s * (W / 2 - S / 2), H / 2, z, s + 2), board(S + 0.08, H, 0.07, M.wood, s * (W / 2 - S / 2), H / 2, 0.02, s + 5))
   g.add(board(W - S * 2, H, 0.06, M.inner, 0, H / 2, -D + 0.03, 3))
   for (let r = 0; r <= CASE.rows; r++) { const y = CASE.base + r * CASE.pitch + 0.04; g.add(board(W - S * 2, 0.12, D - 0.06, M.wood, 0, y, z + 0.02, r + 7), board(W - S * 2, 0.16, 0.05, M.wood, 0, y - 0.01, 0.015, r + 11)) }
   for (let r = 0; r < CASE.rows; r++) g.add(Object.assign(mesh(new THREE.PlaneGeometry(W - S * 2, CASE.pitch - 0.12), M.ao, 0, shelfY(r) + CASE.pitch / 2 - 0.06, -D + 0.07, false), { renderOrder: 1 }))
   for (let r = 0; r < CASE.rows; r++) g.add(Object.assign(mesh(new THREE.PlaneGeometry(W - S * 2, D - 0.12).rotateX(-Math.PI / 2), M.under, 0, shelfY(r) + 0.003, z, false), { renderOrder: 1 }))
   g.add(Object.assign(mesh(new THREE.PlaneGeometry(W + 0.5, 0.9).rotateX(-Math.PI / 2), M.under, 0, 0.02, 0.42, false), { renderOrder: 1 }))
-  // cornice, plinth and cupboard doors
-  g.add(board(W + 0.34, 0.16, D + 0.26, M.wood, 0, H + 0.04, z + 0.05, 14), board(W + 0.18, 0.12, D + 0.14, M.wood, 0, H - 0.09, z + 0.04, 15), board(W + 0.12, 0.26, D + 0.1, M.wood, 0, 0.13, z + 0.04, 16))
-  const dw = (W - S * 2 - 0.1) / 4
-  for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * dw
-    g.add(board(dw - 0.05, B - 0.42, 0.06, M.wood, x, 0.26 + (B - 0.36) / 2, -0.04, i + 20))
-    for (const [w, h, dx, dy] of [[dw - 0.05, 0.16, 0, 1], [dw - 0.05, 0.16, 0, -1], [0.16, B - 0.42, 1, 0], [0.16, B - 0.42, -1, 0]]) g.add(board(w, h, 0.05, M.wood, x + dx * (dw - 0.21) / 2, 0.26 + (B - 0.36) / 2 + dy * (B - 0.58) / 2, 0.005, i + 30 + dx))
-    g.add(mesh(new THREE.SphereGeometry(0.055, 20, 14), M.brass, x + (i % 2 ? -1 : 1) * (dw / 2 - 0.14), 0.95, 0.075))
-  }
+  // cornice and plinth
+  g.add(board(W + 0.34, 0.16, D + 0.26, M.wood, 0, H + 0.04, z + 0.05, 14), board(W + 0.18, 0.12, D + 0.14, M.wood, 0, H - 0.09, z + 0.04, 15), board(W + 0.12, 0.34, D + 0.1, M.wood, 0, 0.17, z + 0.04, 16))
   // things on top
   const r = rng(seed * 31 + 7), top = H + 0.12
   const p = plant(M, r, 1.35); p.position.set(-W / 2 + 0.9, top, -0.5); g.add(p)
@@ -163,7 +156,7 @@ export function room(T, M, cases) {
   // panelling
   g.add(box(len, 2.3, 0.05, M.trim, cx, 1.15, back, false), box(len, 0.13, 0.16, M.trim, cx, 2.33, back + 0.06), box(len, 0.36, 0.13, M.trim, cx, 0.18, back + 0.05))
   for (let x = left + 0.9; x < right; x += 1.7) g.add(box(1.34, 0.045, 0.06, M.trim, x, 2.02, back + 0.05), box(1.34, 0.045, 0.06, M.trim, x, 0.6, back + 0.05), box(0.045, 1.42, 0.06, M.trim, x - 0.67, 1.31, back + 0.05), box(0.045, 1.42, 0.06, M.trim, x + 0.67, 1.31, back + 0.05))
-  for (let c = 0; c < cases; c++) { const r = mesh(new THREE.PlaneGeometry(9.4, 4.1).rotateX(-Math.PI / 2), M.rug, c * CASE.gap, 0.012, 3.1, false); g.add(r) }
+  for (let c = 0; c < cases; c++) { const r = mesh(new THREE.PlaneGeometry(13.4, 4.1).rotateX(-Math.PI / 2), M.rug, c * CASE.gap, 0.012, 3.1, false); g.add(r) }
   for (let c = 0; c <= cases; c++) {
     const x = (c - 0.5) * CASE.gap
     if (c % 2 === 0) window_(g, M, x, back); else corner(g, M, x, back, c)

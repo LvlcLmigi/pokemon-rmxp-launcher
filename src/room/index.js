@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { THEMES, BOX, CASE, shelfY, slotX, materials, bookcase, room, filler } from './furniture.js'
+import { THEMES, BOX, CASE, shelfY, setRows, materials, bookcase, room, filler } from './furniture.js'
 import { front, back, strip, plate, sticker, texture } from './paint.js'
 import { handheld, cartridge, opened, SCREEN, BODY } from './handheld.js'
 
@@ -72,7 +72,7 @@ let stage = null, builtFor = ''
 function clear(o) { o.traverse(x => { if (x.geometry && x.geometry !== boxGeo && x.geometry !== plateGeo) x.geometry.dispose(); if (x.isInstancedMesh) x.dispose() }) }
 
 function build(next) {
-  const key = `${next}|${cases}|${layout.fill.join()}`
+  const key = `${next}|${cases}|${layout.key}`
   if (builtFor === key) return
   builtFor = key
   const T = THEMES[next] || THEMES.lagoon
@@ -88,28 +88,50 @@ function build(next) {
   for (const l of lamps) scene.remove(l); lamps = []
   for (let c = 0; c < cases; c++) {
     const b = bookcase(M, c); b.position.x = c * CASE.gap; stage.add(b)
-    for (const i of layout.fill.filter(i => Math.floor(i / 12) === c)) { const f = filler(M, i + 1), at = place(i); f.position.x += at.x; f.position.y += at.y; f.position.z += -CASE.depth / 2 + 0.02; stage.add(f) }
+    for (const f of layout.fill.filter(f => f.case === c)) { const o = new THREE.Group(); o.add(filler(M, f.seed)); o.scale.setScalar(f.s); o.position.set(c * CASE.gap + f.x, shelfY(f.row), -CASE.depth / 2 + 0.02); stage.add(o) }
   }
   for (let c = 0; c <= cases; c++) if (c % 2 || c === cases) { const l = new THREE.PointLight('#ffb765', T.night ? 62 : 46, 17, 1.75); l.position.set((c - 0.5) * CASE.gap + (c % 2 ? 0.75 : -0.1), 5.2, 0.75); scene.add(l); lamps.push(l) }
   scene.add(stage); shadows = true; poke()
 }
-const place = i => { const c = Math.floor(i / 12), k = i % 12; return V(c * CASE.gap + slotX(k % 4), shelfY(Math.floor(k / 4)), 0) }
+const place = p => V(p.case * CASE.gap + p.x, shelfY(p.row), 0)
 
-// Few games are spread over the shelves with books between them; many fill every place.
+// How many boxes a shelf holds. Boxes are as tall as their shelf allows; a shelf
+// that has to take more than its share shrinks its own boxes, down to TIGHT.
+const TIGHT = 0.72, AIR = 0.2, ROOM = CASE.width - 0.62
+function shelves(rows) {
+  const s = ((CASE.height - CASE.base - 0.3) / rows - 0.34) / BOX.h, w = BOX.w * s
+  return { rows, s, easy: Math.floor(ROOM / (w + AIR)), most: Math.floor(ROOM / (w * TIGHT + AIR)) }
+}
+const PLANS = [3, 4, 5, 6].map(shelves), MOST = PLANS.at(-1).rows * PLANS.at(-1).most
+
 function arrange(n) {
-  cases = Math.max(1, Math.ceil(n / 12))
-  const at = [], used = new Set()
+  cases = Math.max(1, Math.ceil(n / MOST))
+  const per = Math.ceil(n / cases), P = PLANS.find(p => per <= p.rows * p.most)
+  setRows(P.rows)
+  const at = [], fill = []
   for (let c = 0; c < cases; c++) {
-    const here = Math.min(12, n - c * 12)
-    const rows = here <= 2 ? [1] : here <= 5 ? [0, 1] : [0, 1, 2], each = Math.ceil(here / rows.length)
-    let left = here
-    rows.forEach((r, j) => {
-      const m = Math.min(4, each, left), spots = [[], [[1], [2], [1]][j], [[1, 2], [0, 2], [1, 3]][j], [[0, 1, 2], [1, 2, 3], [0, 2, 3]][j], [0, 1, 2, 3]][m]
-      for (const k of spots) { const i = c * 12 + r * 4 + k; at.push(i); used.add(i) }
-      left -= m
+    const here = Math.max(0, Math.min(per, n - c * per)), spare = (row, k) => fill.push({ case: c, row, x: (k - (P.easy - 1) / 2) * ROOM / P.easy, s: Math.min(CASE.pitch / 1.92, ROOM / P.easy / 2.3), seed: c * 97 + row * P.easy + k + 1 })
+    if (here <= 12 && P.rows === 3) { // few games are spread out, with books between them
+      const rows = here <= 2 ? [1] : here <= 5 ? [0, 1] : [0, 1, 2], each = Math.ceil(here / rows.length), used = new Set()
+      let left = here
+      rows.forEach((r, j) => {
+        const m = Math.min(4, each, left), spots = [[], [[1], [2], [1]][j], [[1, 2], [0, 2], [1, 3]][j], [[0, 1, 2], [1, 2, 3], [0, 2, 3]][j], [0, 1, 2, 3]][m]
+        for (const k of spots) { at.push({ case: c, row: r, x: (k - 1.5) * ROOM / 4, s: P.s }); used.add(r * 4 + k) }
+        left -= m
+      })
+      for (let i = 0; i < 12; i++) if (!used.has(i)) spare(Math.floor(i / 4), i % 4)
+      continue
+    }
+    const counts = Array.from({ length: P.rows }, (_, r) => Math.max(0, Math.min(P.easy, here - r * P.easy)))
+    let extra = here - P.rows * P.easy
+    for (let r = P.rows - 1; r >= 0 && extra > 0; r--) { const more = Math.min(extra, P.most - P.easy); counts[r] += more; extra -= more }
+    counts.forEach((m, row) => {
+      const cells = Math.max(m, P.easy), step = ROOM / cells, s = Math.min(P.s, (step - AIR) / BOX.w)
+      for (let k = 0; k < m; k++) at.push({ case: c, row, x: (k - (cells - 1) / 2) * step, s })
+      for (let k = m; k < cells; k++) spare(row, k)
     })
   }
-  return { at, fill: Array.from({ length: cases * 12 }, (_, i) => i).filter(i => !used.has(i)) }
+  return { at, fill, key: `${P.rows}|${fill.map(f => `${f.case}.${f.row}.${f.x.toFixed(2)}`)}` }
 }
 
 function setGames(list, opts) {
@@ -126,9 +148,9 @@ function setGames(list, opts) {
       e.group.add(e.mesh, e.plate); scene.add(e.group); boxes.set(g.id, e)
     }
     const at = place(layout.at[i]); let h = 0; for (const c of g.id) h = (h * 31 + c.charCodeAt(0)) >>> 0
-    e.index = i; e.case = Math.floor(layout.at[i] / 12); e.group.position.copy(at)
-    e.turn = ((h % 100) / 100 - 0.5) * 0.09; e.home = V(0, BOX.h / 2 + 0.002, -0.42)
-    e.plate.position.set(0, -0.055, 0.0465)
+    const S = e.size = layout.at[i].s; e.index = i; e.case = layout.at[i].case; e.group.position.copy(at)
+    e.turn = ((h % 100) / 100 - 0.5) * 0.09; e.home = V(0, BOX.h * S / 2 + 0.002, -0.42)
+    e.plate.position.set(0, -0.055, 0.0465); e.plate.scale.setScalar(Math.min(1.15, S)); e.mesh.scale.setScalar(S)
     if (held?.entry !== e) { e.mesh.position.copy(e.home); e.mesh.rotation.set(0, e.turn, 0) }
     e.game = g; e.mesh.userData.id = g.id
     e.mesh.visible = held?.entry !== e
@@ -140,20 +162,20 @@ function wake() { for (const e of boxes.values()) if (Math.abs(e.case - want) <=
 
 // ---- the camera ----------------------------------------------------------------
 
-const far = () => { const a = view.w / view.h, h = 9.15 / 2 / TAN, w = (CASE.width + 0.6) / 2 / TAN / a; return Math.max(h, w) }
+const far = () => { const a = view.w / view.h, h = 9.75 / 2 / TAN, w = (CASE.width + 0.5) / 2 / TAN / a; return Math.max(h, w) }
 function aim() {
   const d = far() * (1 + dolly * 0.38)
-  cam.position.set(look * CASE.gap + lean.x * 0.75, 4.7 + lean.y * 0.4 + dolly * 0.5, d)
-  cam.lookAt(look * CASE.gap + lean.x * 0.18, 4.02 - dolly * 0.25, -0.5)
+  cam.position.set(look * CASE.gap + lean.x * 0.75, 4.8 + lean.y * 0.4 + dolly * 0.5, d)
+  cam.lookAt(look * CASE.gap + lean.x * 0.18, 4.5 - dolly * 0.25, -0.5)
   cam.updateMatrixWorld(); rig.position.copy(cam.position); rig.quaternion.copy(cam.quaternion); rig.updateMatrixWorld()
   const x = look * CASE.gap
-  if (Math.abs(sun.target.position.x - x) > 0.01) { sun.position.set(x - 6.5, 11.5, 11); sun.target.position.set(x, 3.6, -0.5); sun.target.updateMatrixWorld(); shadows = true }
+  if (Math.abs(sun.target.position.x - x) > 0.01) { sun.position.set(x - 6.5, 12, 13); sun.target.position.set(x, 4, -0.5); sun.target.updateMatrixWorld(); shadows = true }
 }
 function rects() { // where each box is on the page, for the buttons over them
   const out = [], v = V(), W = view.w, H = view.h
   for (const e of boxes.values()) {
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
-    for (const sx of [-1, 1]) for (const sy of [0, 1]) { v.set(e.group.position.x + sx * BOX.w / 2, e.group.position.y + sy * BOX.h, -0.25).project(cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
+    for (const sx of [-1, 1]) for (const sy of [0, 1]) { v.set(e.group.position.x + sx * BOX.w * e.size / 2, e.group.position.y + sy * BOX.h * e.size, -0.25).project(cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) }
     out.push([e.id, x0, y0, x1 - x0, y1 - y0])
   }
   return out
@@ -358,7 +380,7 @@ export function init(canvasEl, opts = {}) {
   const pm = new THREE.PMREMGenerator(R); env = pm.fromScene(new RoomEnvironment(), 0.03).texture; pm.dispose()
   scene.environment = env; hands.environment = env; hands.environmentIntensity = 0.62
   const hemi = new THREE.HemisphereLight('#fff6e6', '#6b4c33', 0.8); scene.add(hemi); scene.userData.hemi = hemi
-  sun = new THREE.DirectionalLight('#fff0d6', 2.5); sun.castShadow = true; const q = quality === 'light' ? 1024 : 2048; sun.shadow.mapSize.set(q, q); Object.assign(sun.shadow.camera, { left: -8.6, right: 8.6, top: 7, bottom: -7, near: 2, far: 32 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.022; sun.shadow.radius = 9; sun.shadow.blurSamples = 16; sun.position.set(-6.5, 11.5, 11.01); sun.target.position.x = 1e3; scene.add(sun, sun.target)
+  sun = new THREE.DirectionalLight('#fff0d6', 2.5); sun.castShadow = true; const q = quality === 'light' ? 1024 : 2048; sun.shadow.mapSize.set(q, q); Object.assign(sun.shadow.camera, { left: -10.6, right: 10.6, top: 7.4, bottom: -7.4, near: 2, far: 32 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.022; sun.shadow.radius = 9; sun.shadow.blurSamples = 16; sun.position.set(-6.5, 11.5, 11.01); sun.target.position.x = 1e3; scene.add(sun, sun.target)
   const kit = new THREE.Group(), a = new THREE.DirectionalLight('#fff4e2', 2.2), b = new THREE.DirectionalLight('#9fc4ff', 0.7); a.position.set(-3, 4, 3); b.position.set(4, -1, 1); for (const l of [a, b]) { kit.add(l, l.target); l.target.position.set(0, 0, -5) } rig.add(kit)
   target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: quality === 'light' ? 2 : 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
   quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
