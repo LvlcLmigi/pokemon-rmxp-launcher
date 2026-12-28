@@ -85,7 +85,7 @@ function edit(buf, changes) {
   const s = read(buf)
   const edits = []
   const put = (node, value, key) => {
-    if (!node) throw new Error('This save does not store that value')
+    if (!node || (node.t !== 'i' && node.t !== '"')) throw new Error('This save does not store that value')
     if (node.t === 'i') {
       value = Number(value)
       if (!Number.isInteger(value) || value < 0 || value > LIMITS[key]) {
