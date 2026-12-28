@@ -62,7 +62,8 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     assert.equal(fs.existsSync(moss), false)
     await p.waitForTimeout(600); await p.waitForFunction(() => !Room.busy); await shot('shelf')
     console.log('seconds for ten frames', await p.evaluate(async () => { const t = performance.now(); for (let i = 0; i < 10; i++) { Room.leanTo(i % 2, 0); await new Promise(requestAnimationFrame) } return (performance.now() - t) / 1000 }))
-    await p.evaluate(() => call('settings', { graphics: 'light' })); await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
+    await p.evaluate(() => call('settings', { graphics: 'light', avatar: { on: false } })); // without a graphics card the avatar slows everything down
+     await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
 
     const strip = await p.evaluate(() => { // eight frames side by side, as animated sprites often come
       const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 768; c.height = 96; x.fillStyle = '#c05a2a'
@@ -140,6 +141,7 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
       if (name === 'Advance' || name === 'Color') { await p.click('[data-tab=saves]'); await p.waitForSelector('text=Cartridge save') }
       await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
     }
+    await p.evaluate(() => call('settings', { avatar: {} }))
     await p.click('[data-key=skins]'); await p.waitForTimeout(1500); await shot('skins')
     for (const k of ['PS5', 'GameCube', 'N64']) { await p.click(`[data-key="skinSet${k}"]`); await p.waitForTimeout(900); await shot(`controls-${k}`) }
     assert.equal(await p.evaluate(() => S.settings.player.count), '6'); await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
