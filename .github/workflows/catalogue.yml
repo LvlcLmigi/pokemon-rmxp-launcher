@@ -1,0 +1,33 @@
+name: Game catalogue
+on:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tools/catalogue.js]
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx electron tools/catalogue.js
+        shell: bash
+      - name: Save the list if it changed
+        shell: bash
+        run: |
+          git add catalogue
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh the game catalogue"
+          git pull --rebase
+          git push
