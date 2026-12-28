@@ -1,11 +1,13 @@
 'use strict'
 const $ = s => document.querySelector(s)
+const shelfEl = $('#shelf'), stage = $('#stage'), panel = $('#panel'), dexEl = $('#dex')
+const shown = new Set() // Pokemon revealed one at a time
 const app = $('#app'), dlg = $('#dialog')
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const media = (p, v = '') => `shelf://media/${encodeURIComponent(p)}${v ? `?v=${v}` : ''}`
 
 let S = null
-const V = { page: 'shelf', id: null, tab: 'about', q: '', sort: 'recent', only: '', folder: null, find: '', limit: 120, dexSave: '', dexShow: '', dexFind: '' }
+const V = { page: 'shelf', id: null, tab: 'about', q: '', sort: 'recent', only: '', folder: null, find: '', limit: 120, dexSave: '', dexShow: '', dexFind: '', dex: false, dexSel: null }
 let dexData = null, saveData = null, folderData = null, spriteData = null, spriteVersion = 1, systemFonts = null
 
 const WALLS = { lagoon: 'Lagoon', berry: 'Berry', sky: 'Sky', plaster: 'Plaster', night: 'Night' }
@@ -48,6 +50,16 @@ function box(g) {
   return `<span class="box" style="${toneStyle(g)}"><span class="made"><header>${m ? `<small>${esc(m[1])}</small>` : ''}<b class="${name.length > 16 ? 'long' : ''}">${esc(name)}</b></header>${pic}<footer>${esc(g.developer || 'RPG Maker XP')}</footer></span></span>`
 }
 
+const spineOf = g => `<span class="face spine" data-f="spine" style="${toneStyle(g)}"><b>${esc(g.title)}</b></span>`
+const plainFace = (f, g) => `<span class="face ${f}" data-f="${f}" style="${toneStyle(g)}"></span>`
+function cube(g, whole) {
+  const back = whole ? `<span class="face back" data-f="back" style="${toneStyle(g)}"><span class="blurb"><b>${esc(g.title)}</b>
+    <span class="says">${esc(g.synopsis ? g.synopsis.slice(0, 420) + (g.synopsis.length > 420 ? '…' : '') : 'No synopsis on the back of this box yet. Look the game up, or write one under Edit.')}</span>
+    ${g.shots.length ? `<span class="snaps">${g.shots.slice(0, 2).map(p => `<img src="${media(p)}" alt="">`).join('')}</span>` : ''}
+    <small>${esc(g.developer ? `Made by ${g.developer}` : 'Made with RPG Maker XP')}</small></span></span>${plainFace('base', g)}` : ''
+  return `<span class="cube"><span class="face front" data-f="front">${box(g)}</span>${spineOf(g)}${plainFace('edge', g)}${plainFace('top', g)}${back}</span>`
+}
+
 // ---- look and fonts --------------------------------------------------------
 const loaded = new Set()
 function dress() {
@@ -63,7 +75,9 @@ function dress() {
   document.body.dataset.wall = s.wall
   document.body.dataset.shape = s.boxShape
   const [, ar, w, big] = SHAPES[s.boxShape] || SHAPES.tall
-  r.style.setProperty('--ar', ar); r.style.setProperty('--w', w + 'rem'); r.style.setProperty('--big', big + 'rem')
+  const calm = !s.motion || matchMedia('(prefers-reduced-motion: reduce)').matches
+  document.body.classList.toggle('calm', calm); Scene.setCalm(calm)
+  r.style.setProperty('--ar', ar.split('/')[0] / ar.split('/')[1]); r.style.setProperty('--w', w + 'rem'); r.style.setProperty('--big', String(big))
   r.style.setProperty('--gap', '1.9rem')
 }
 
@@ -94,7 +108,7 @@ function rows() {
   let out = ''
   for (let i = 0; i < list.length; i += n) {
     out += `<div class="row">${list.slice(i, i + n).map(g => `<button class="slot ${g.missing ? 'gone' : ''}" data-act="open" data-id="${g.id}" data-key="g${g.id}" aria-label="${esc(g.title)}">${
-      g.running ? '<span class="tag">Playing now</span>' : g.missing ? '<span class="tag">Missing</span>' : g.favorite ? '<span class="tag fav">Favorite</span>' : ''}${box(g)}<span class="plate">${esc(g.title)}</span></button>`).join('')}</div>`
+      g.running ? '<span class="tag">Playing now</span>' : g.missing ? '<span class="tag">Missing</span>' : g.favorite ? '<span class="tag fav">Favorite</span>' : ''}${cube(g)}<span class="plate">${esc(g.title)}</span></button>`).join('')}</div>`
   }
   return out
 }
@@ -112,19 +126,20 @@ function shelfPage() {
     <div class="wall" data-scroll="wall">${rows()}</div></div>`
 }
 
-const TABS = { about: 'About', dex: 'Pokédex', saves: 'Saves', sprites: 'Other graphics', edit: 'Edit' }
+const TABS = { about: 'About', saves: 'Saves', sprites: 'Other graphics', edit: 'Edit' }
 
+function stagePage(g) {
+  return `<div class="holder" style="${toneStyle(g)}">${cube(g, true)}</div><div class="shade"></div>
+  <div class="hands"><button data-act="flip" data-key="flip">Turn over</button><button data-act="straight" data-key="straight">Straighten</button></div>`
+}
 function gamePage(g) {
-  return `<div class="page"><aside class="side" style="${toneStyle(g)}">
-    <div><button data-act="back" data-key="back">Back to shelf</button></div>
-    ${box(g)}
-    <button class="play" data-act="play" data-key="play" ${g.running || g.missing ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
-    <dl class="stats"><dt>Time played</dt><dd>${time(g.playSeconds)}</dd><dt>Last played</dt><dd>${g.lastPlayed ? day(g.lastPlayed) : 'Never'}</dd><dt>Added</dt><dd>${day(g.added)}</dd></dl>
-    <div class="pair"><button data-act="favorite" data-key="fav">${g.favorite ? 'Remove favorite' : 'Favorite'}</button><button data-act="gameFolder" data-key="gf">Open folder</button></div>
-    </aside><main class="paper" data-scroll="paper${V.tab}"><h1>${esc(g.title)}</h1>
-    <p class="sub">${[g.developer && `By ${esc(g.developer)}`, esc(g.status)].filter(Boolean).join(', ') || 'Pokémon Essentials game'}</p>
+  return `<main class="paper" data-scroll="paper${V.tab}"><div class="crumb"><button data-act="back" data-key="back">Put it back</button><button data-act="favorite" data-key="fav">${g.favorite ? 'Remove favorite' : 'Favorite'}</button><button data-act="gameFolder" data-key="gf">Open folder</button></div>
+    <h1>${esc(g.title)}</h1>
+    <p class="sub">${[g.developer && `By ${esc(g.developer)}`, esc(g.status), `${time(g.playSeconds)}${g.playSeconds < 60 ? ' played' : ' of play'}`, g.lastPlayed ? `last played ${day(g.lastPlayed)}` : ''].filter(Boolean).join(', ')}</p>
+    <div class="hero"><button class="play" data-act="play" data-key="play" ${g.running || g.missing ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
+    <button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button></div>
     <div class="tabs" role="tablist">${Object.entries(TABS).map(([k, v]) => `<button role="tab" aria-selected="${V.tab === k}" data-act="tab" data-tab="${k}" data-key="t${k}">${v}</button>`).join('')}</div>
-    ${{ about, dex: dexTab, saves: savesTab, sprites: spritesTab, edit }[V.tab](g)}</main></div>`
+    ${{ about, saves: savesTab, sprites: spritesTab, edit }[V.tab](g)}</main>`
 }
 
 function about(g) {
@@ -176,30 +191,94 @@ const dexPic = p => (p.packed ? `shelf://packed/${V.id}/${encodeURIComponent(p.p
 function dexGrid(g) {
   const st = dexState(), q = V.dexFind.trim().toLowerCase()
   const cards = dexData.entries.map((e, i) => {
-    const s = st(e), open = g.spoilers || s > 0, name = open ? e.name : '???'
+    const s = st(e), open = g.spoilers || s > 0 || shown.has(e.key), name = open ? e.name : '???'
     if (V.dexShow && s !== Number(V.dexShow)) return ''
     if (q && !name.toLowerCase().includes(q) && String(e.num) !== q) return ''
     const p = e.pics[e.main]
-    return `<button class="mono ${open ? '' : 'hid'}" data-act="dexMon" data-i="${i}" data-key="x${i}" aria-label="No. ${e.num} ${esc(open ? name : 'not seen yet')}${s === 2 ? ', caught' : ''}"><span class="num">${String(e.num).padStart(3, '0')}</span>${s === 2 ? '<i class="ball"></i>' : ''}<span class="frame">${p ? `<img loading="lazy" src="${dexPic(p)}" alt="">` : '<em>?</em>'}</span><b>${esc(name)}</b></button>`
+    return `<button class="mono ${open ? '' : 'hid'}" data-act="dexMon" data-i="${i}" data-key="x${i}" aria-current="${i === V.dexSel}" aria-label="No. ${e.num} ${esc(open ? name : 'not seen yet')}${s === 2 ? ', caught' : ''}"><span class="num">${String(e.num).padStart(3, '0')}</span>${s === 2 ? '<i class="ball"></i>' : ''}<span class="frame">${p ? `<img loading="lazy" src="${dexPic(p)}" alt="">` : '<em>?</em>'}</span><b>${esc(name)}</b></button>`
   }).join('')
   return cards || '<p class="sub">Nothing matches.</p>'
 }
-function dexTab(g) {
-  const d = dexData
-  if (!d) return '<p class="sub">Reading the Pokédex</p>'
-  if (!d.entries.length) return '<p class="sub">This game\'s Pokémon list could not be read. It may store its data in its own way.</p>'
+const DEVICE = `<div class="device">
+  <section class="half left"><div class="bezel"><i class="lens"></i><i class="led"></i><i class="led two"></i><i class="led three"></i><div id="dexTally"></div></div>
+    <div class="screen"><div id="dexGrid" class="scrolls" data-scroll="dex"></div><div class="boot"><b>Pokédex</b><span class="load"><i></i></span><span id="bootText">Starting</span></div></div>
+    <div class="deck" id="dexDeck"></div></section>
+  <section class="half lid"><div class="inner"><div class="screen"><div id="dexInfo" class="scrolls"></div><div class="boot"></div></div><div class="deck end" id="dexKeys"></div></div>
+    <div class="outer"><i class="mark"></i></div></section></div>`
+
+function dexDetail(g) {
+  const e = dexData.entries[V.dexSel]
+  if (!e) return '<div class="hint">Choose a Pokémon to see its sprites.</div>'
+  const s = dexState()(e), big = e.pics[e.main]
+  if (!s && !g.spoilers && !shown.has(e.key)) {
+    return `<h2>No. ${e.num}</h2><p>Not seen yet in this game.</p><div class="mystery">${big ? `<img src="${dexPic(big)}" alt="">` : '?'}</div><button data-act="reveal" data-key="reveal">Show it anyway</button>`
+  }
+  const packed = e.pics.some(p => p.packed)
+  return `<h2>${esc(e.name)}</h2><p>No. ${e.num}. ${s === 2 ? 'Caught' : s ? 'Seen, not caught' : 'Not seen yet'}.</p>${packed ? '<p>This game keeps its sprites in a packed file, so they can be viewed but not replaced.</p>' : ''}
+  <div class="variants">${e.pics.map((p, i) => `<figure><div class="frame"><img loading="lazy" src="${dexPic(p)}" alt=""></div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed ? '' : `<button data-act="swap" data-i="${i}" data-key="sw${i}">Replace</button>${p.changed ? `<button data-act="unswap" data-i="${i}" data-key="us${i}">Put original back</button>` : ''}<button data-act="takeOut" data-i="${i}" data-key="to${i}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}`
+}
+
+function drawDex() {
+  const g = game(), d = dexData
+  if (!V.dex || !g || !$('#dexGrid')) return
+  setHTML($('#dexKeys'), `<button data-act="spoilers" data-key="spo" aria-pressed="${!!g.spoilers}">${g.spoilers ? 'Spoiler mode is on' : 'Spoiler mode is off'}</button><button data-act="closeDex" data-key="cdx">Close</button>`)
+  if (!d) return
+  if (!d.entries.length) {
+    setHTML($('#dexGrid'), '<div class="hint">This game\'s Pokémon list could not be read. It may store its data in its own way.</div>')
+    return
+  }
   const st = dexState(), n = [0, 0, 0]
   d.entries.forEach(e => n[st(e)]++)
-  const pc = x => (100 * x / d.entries.length).toFixed(1)
-  return `<div class="tally"><b>${n[2]}</b> caught <b>${n[1] + n[2]}</b> seen <span class="sub">of ${d.entries.length}</span></div>
-  <div class="meter"><i style="width:${pc(n[2])}%"></i><i style="width:${pc(n[1])}%"></i></div>
-  ${d.saves.length ? '' : '<p class="sub">No readable save was found, so everything counts as not seen yet.</p>'}
-  <div class="bar"><input id="dexFind" type="search" placeholder="Name or number" aria-label="Search the Pokédex" data-key="dexFind" value="${esc(V.dexFind)}">
+  setHTML($('#dexTally'), `<b>${n[2]}</b> caught, <b>${n[1] + n[2]}</b> seen of ${d.entries.length}${d.saves.length ? '' : '. No readable save yet'}`)
+  setHTML($('#dexDeck'), `<input id="dexFind" type="search" placeholder="Name or number" aria-label="Search the Pokédex" data-key="dexFind">
   <select id="dexShow" aria-label="Show" data-key="dexShow">${opt('', 'Show all', V.dexShow)}${opt('2', 'Caught', V.dexShow)}${opt('1', 'Seen, not caught', V.dexShow)}${opt('0', 'Not seen', V.dexShow)}</select>
-  ${d.saves.length > 1 ? `<select id="dexSave" aria-label="Save" data-key="dexSave">${opt('', 'All saves together', V.dexSave)}${d.saves.map(s => opt(s.file, `${s.name || 'Save'} (${s.file})`, V.dexSave)).join('')}</select>` : ''}
-  <button data-act="spoilers" data-key="spo" aria-pressed="${!!g.spoilers}">${g.spoilers ? 'Spoiler mode is on' : 'Spoiler mode is off'}</button></div>
-  <div class="dex">${dexGrid(g)}</div>`
+  ${d.saves.length > 1 ? `<select id="dexSave" aria-label="Save" data-key="dexSave">${opt('', 'All saves', V.dexSave)}${d.saves.map(x => opt(x.file, `${x.name || 'Save'} (${x.file})`, V.dexSave)).join('')}</select>` : ''}`)
+  if ($('#dexFind').value !== V.dexFind) $('#dexFind').value = V.dexFind
+  setHTML($('#dexGrid'), dexGrid(g))
+  setHTML($('#dexInfo'), dexDetail(g))
 }
+
+const pause = ms => new Promise(r => setTimeout(r, ms))
+async function openDex() {
+  if (V.dex) return
+  V.dex = true
+  delete scrolls.dex
+  const loading = dexData ? Promise.resolve() : loadDex()
+  loading.catch(() => {})
+  dexEl.innerHTML = DEVICE; parts.clear()
+  dexEl.hidden = false; dexEl.dataset.phase = 'off'
+  render()
+  if (Scene.isCalm()) { await loading.catch(() => {}); dexEl.dataset.phase = 'on'; drawDex() } else {
+    let skip = false
+    const hurry = () => { skip = true }
+    dexEl.addEventListener('pointerdown', hurry, { once: true })
+    const step = async (phase, ms) => {
+      if (!V.dex) return
+      dexEl.dataset.phase = phase
+      for (let t = 0; t < ms && !skip; t += 40) await pause(40)
+    }
+    dexEl.getBoundingClientRect() // settle the starting position before moving
+    await step('fly', 850); await step('open', 800); await step('boot', 500)
+    $('#bootText') && ($('#bootText').textContent = 'Reading the game')
+    await loading.catch(() => {})
+    if (!V.dex) return
+    $('#bootText').textContent = dexData ? plural(dexData.entries.length, 'entry').replace('entrys', 'entries') + ' found' : 'Could not read this game'
+    drawDex()
+    await step('boot', 650)
+    if (V.dex) dexEl.dataset.phase = 'on'
+  }
+  (app.querySelector('#dexGrid .mono') || $('#dexKeys button:last-child'))?.focus({ preventScroll: true })
+}
+async function closeDex() {
+  if (!V.dex) return
+  V.dex = false
+  if (!Scene.isCalm()) { dexEl.dataset.phase = 'shut'; await pause(420); dexEl.dataset.phase = 'off'; await pause(480) }
+  if (V.dex) return
+  dexEl.hidden = true; dexEl.innerHTML = ''; render()
+  $('.dexbtn')?.focus({ preventScroll: true })
+}
+const pic = i => dexData.entries[V.dexSel].pics[i]
+async function afterSwap() { spriteVersion++; await loadDex() }
 
 function spritesTab(g) {
   if (!folderData) return '<p class="sub">Reading pictures</p>'
@@ -218,10 +297,8 @@ function settingsPage() {
   const fontSel = (k, label) => `<label>${label}<select data-set="${k}" id="set-${k}" data-key="${k}">${names.map(n => opt(n, n, s[k])).join('')}${
     systemFonts ? `<optgroup label="On this computer">${systemFonts.filter(n => !names.includes(n)).map(n => opt(n, n, s[k])).join('')}</optgroup>` : names.includes(s[k]) ? '' : opt(s[k], s[k], s[k])}</select></label>`
   const check = (k, label) => `<label class="check"><input type="checkbox" data-set="${k}" id="set-${k}" data-key="${k}" ${s[k] ? 'checked' : ''}><span>${label}</span></label>`
-  return `<div class="page"><aside class="side" style="--h:186;--s:45"><div><button data-act="back" data-key="back">Back to shelf</button></div>
-  <h1 style="font-size:2rem">Settings</h1><p>${plural(S.games.length, 'game')} on the shelf</p><p style="opacity:.8">Version ${esc(S.version)}</p>
-  <div class="pair" style="margin-top:auto"><button data-act="fullscreen" data-key="fs">Full screen</button><button data-act="quit" data-key="quit">Quit</button></div></aside>
-  <main class="paper" data-scroll="settings"><div class="form"><h2 style="margin-top:0">Fonts</h2>
+  return `<main class="paper" data-scroll="settings"><div class="crumb"><button data-act="back" data-key="back">Back to shelf</button><button data-act="fullscreen" data-key="fs">Full screen</button><button data-act="quit" data-key="quit">Quit</button></div>
+  <h1>Settings</h1><p class="sub">${plural(S.games.length, 'game')} on the shelf, version ${esc(S.version)}</p><div class="form"><h2>Fonts</h2>
   <div class="two">${fontSel('headingFont', 'Titles')}${fontSel('bodyFont', 'Everything else')}</div>
   <label>Text size<select data-set="textScale" id="set-textScale" data-key="textScale">${[85, 100, 115, 130, 150].map(n => `<option value="${n}" ${n === s.textScale ? 'selected' : ''}>${n}%</option>`).join('')}</select></label>
   <div class="sample"><h3>Pokémon Harbor Light</h3><p>A quiet town, a missing lighthouse keeper, and 120 Pokémon to find.</p></div>
@@ -229,6 +306,7 @@ function settingsPage() {
   ${S.fonts.length ? `<div class="lines">${S.fonts.map((f, i) => `<div><span>${esc(f.name)}</span><button data-act="removeFont" data-i="${i}" data-key="xf${i}">Remove</button></div>`).join('')}</div>` : ''}
   <h2>Shelf</h2><div class="walls">${Object.entries(WALLS).map(([k, v]) => `<button data-wall="${k}" data-act="wall" data-key="w${k}" aria-pressed="${s.wall === k}" aria-label="${v}"><span style="background:#fff;color:#17302f;border-radius:.3rem;padding:0 .5rem;margin-bottom:2rem">${v}</span></button>`).join('')}</div>
   <label style="margin-top:1.1rem">Box shape<select data-set="boxShape" id="set-boxShape" data-key="boxShape">${Object.entries(SHAPES).map(([k, v]) => opt(k, v[0], s.boxShape)).join('')}</select></label>
+  ${check('motion', '3D animations')}
   <h2>Playing</h2><label>When a game starts<select data-set="onLaunch" id="set-onLaunch" data-key="onLaunch">${opt('minimize', 'Minimize the shelf, and bring it back after', s.onLaunch)}${opt('stay', 'Leave the shelf open', s.onLaunch)}</select></label>
   ${check('backupBeforePlay', 'Back up saves before every session (keeps the last 10 for each save)')}
   ${check('startFullscreen', 'Open in full screen')}${check('onlineLookup', 'Allow automatic lookups on Eevee Expo')}
@@ -237,23 +315,41 @@ function settingsPage() {
   <div class="bar"><button data-act="addFolder" data-key="add">Add a folder</button>${S.folders.length ? '<button data-act="rescan" data-key="rs">Check for new games</button>' : ''}</div>
   <h2>Add to Steam</h2><ol><li>In Steam, open the Games menu and choose "Add a Non-Steam Game to My Library".</li><li>Tick Fangame Shelf in the list, or press Browse and pick the file below.</li><li>Press "Add Selected Programs".</li></ol>
   <p><code>${esc(S.exe)}</code></p><div class="bar"><button data-act="copyExe" data-key="ce">Copy the path</button><button data-act="showExe" data-key="sh">Show the file</button></div>
-  <h2>Controller and keyboard</h2><p class="sub">Move with the stick, D-pad or arrow keys. A or Enter opens, B or Escape goes back, Start plays the open game. F11 toggles full screen.</p></div></main></div>`
+  <h2>Controller and keyboard</h2><p class="sub">Move with the stick, D-pad or arrow keys. A or Enter opens, B or Escape goes back, Start plays the open game. Drag the box or use the right stick to turn it, and scroll to zoom. F11 toggles full screen.</p></div></main>`
 }
 
 const scrolls = {}
-function render() {
-  document.querySelectorAll('[data-scroll]').forEach(e => { scrolls[e.dataset.scroll] = e.scrollTop })
-  const a = document.activeElement
-  const key = a?.dataset?.key, sel = a?.selectionStart
-  dress()
-  if (V.page === 'game' && !game()) V.page = 'shelf'
-  app.innerHTML = V.page === 'game' ? gamePage(game()) : V.page === 'settings' ? settingsPage() : shelfPage()
-  document.querySelectorAll('[data-scroll]').forEach(e => { e.scrollTop = scrolls[e.dataset.scroll] || 0 })
+const parts = new Map()
+function setHTML(el, html) { // leave a part alone when nothing in it changed
+  if (parts.get(el.id) === html) return false
+  parts.set(el.id, html)
+  el.querySelectorAll('[data-scroll]').forEach(e => { scrolls[e.dataset.scroll] = e.scrollTop })
+  const a = document.activeElement, key = el.contains(a) ? a.dataset.key : null, sel = key && a.type === 'search' ? a.selectionStart : null
+  const top = el.dataset.scroll ? el.scrollTop : null
+  el.innerHTML = html
+  if (top != null) el.scrollTop = top
+  el.querySelectorAll('[data-scroll]').forEach(e => { e.scrollTop = scrolls[e.dataset.scroll] || 0 })
   if (key) {
-    const n = app.querySelector(`[data-key="${CSS.escape(key)}"]`)
+    const n = el.querySelector(`[data-key="${CSS.escape(key)}"]`)
     n?.focus({ preventScroll: true })
-    if (n && sel != null && n.type === 'search') n.setSelectionRange(sel, sel)
+    if (n && sel != null) n.setSelectionRange(sel, sel)
   }
+  return true
+}
+const slot = id => shelfEl.querySelector(`.slot[data-id="${id}"]`)
+function render() {
+  dress()
+  if (V.page === 'game' && !game()) { V.page = 'shelf'; V.dex = false; dexEl.hidden = true }
+  const g = V.page === 'game' ? game() : null
+  setHTML(shelfEl, shelfPage())
+  shelfEl.querySelectorAll('.slot.out').forEach(e => e.classList.remove('out'))
+  if (g) slot(g.id)?.classList.add('out')
+  if (setHTML(stage, g ? stagePage(g) : '')) Scene.hold(stage.querySelector('.cube'), stage.dataset.id !== V.id)
+  stage.dataset.id = g ? V.id : ''
+  if (V.page !== 'shelf') setHTML(panel, g ? gamePage(g) : settingsPage())
+  app.dataset.page = V.page
+  shelfEl.inert = V.page !== 'shelf'; panel.inert = V.page === 'shelf' || V.dex; stage.inert = V.page !== 'game' || V.dex
+  drawDex()
 }
 
 // Do not wipe a half-written form when something changes in the background.
@@ -266,7 +362,7 @@ function go(page, extra = {}) {
   render()
 }
 async function loadSaves() { const id = V.id; saveData = null; const d = await call('saves', id); if (V.id === id) { saveData = d; if (V.tab === 'saves') refresh() } }
-async function loadDex() { const id = V.id; const d = await call('dex', id); if (V.id === id) { dexData = d; if (V.tab === 'dex') refresh() } }
+async function loadDex() { const id = V.id; const d = await call('dex', id); if (V.id === id) { dexData = d; if (dexEl.dataset.phase === 'on') drawDex() } }
 async function loadFolder(dir) { V.folder = dir; V.find = ''; V.limit = 120; spriteData = null; const d = await call('sprites', V.id, dir); if (V.folder === dir) { spriteData = d; refresh() } }
 async function reloadSprites() { spriteVersion++; spriteData = await call('sprites', V.id, V.folder); refresh() }
 
@@ -343,27 +439,6 @@ async function sprite(rel) {
 }
 dlg.addEventListener('load', e => { if (e.target.id === 'big') $('#dims').textContent = `${e.target.naturalWidth} × ${e.target.naturalHeight} pixels` }, true)
 
-async function dexMon(i, reveal) {
-  const e = dexData.entries[i], st = dexState()(e), open = reveal || st > 0
-  const big = e.pics[e.main]
-  if (!open) {
-    const r = await show(`<h2>No. ${e.num}: not seen yet</h2><div class="mystery">${big ? `<img src="${dexPic(big)}" alt="">` : '?'}</div><div class="end"><button value="reveal">Show it anyway</button><button class="red" value="">Close</button></div>`)
-    if (r) await dexMon(i, true)
-    return
-  }
-  const r = await show(`<h2>No. ${e.num}: ${esc(e.name)}</h2><p class="sub">${st === 2 ? 'Caught' : st ? 'Seen, not caught' : 'Not seen yet'}. ${e.pics.some(p => p.packed) ? 'This game keeps its sprites in a packed file, so they can be viewed but not replaced.' : 'Replacing a sprite keeps the original, so you can always put it back.'}</p>
-  <div class="variants">${e.pics.map((p, j) => `<figure><div class="frame"><img loading="lazy" src="${dexPic(p)}" alt=""></div><figcaption>${esc(p.label)}${p.changed ? ' (changed)' : ''}</figcaption>${p.packed ? '' : `<button value="replace:${j}">Replace</button>${p.changed ? `<button value="restore:${j}">Put original back</button>` : ''}<button value="export:${j}">Export</button>`}</figure>`).join('')}</div>${e.pics.length ? '' : '<p>No sprites were found for this Pokémon.</p>'}
-  <div class="end"><button class="red" value="">Close</button></div>`, true)
-  if (!r) return
-  const [what, j] = r.choice.split(':'), p = e.pics[j]
-  try {
-    if (what === 'export' && await call('exportSprite', V.id, p.rel)) toast('Exported')
-    if (what === 'restore') { await call('restoreSprite', V.id, p.rel); toast('Original restored') }
-    if (what === 'replace') tellSwap(await call('replaceSprite', V.id, p.rel))
-  } catch {}
-  if (what !== 'export') { spriteVersion++; await loadDex() }
-  await dexMon(i, true)
-}
 function tellSwap(out) {
   if (out) toast(out.sameSize ? 'Sprite replaced. The original is kept safe' : `Replaced, but the size differs (${out.old.w}×${out.old.h} before, ${out.now.w}×${out.now.h} now), so it may look off in the game`, !out.sameSize)
 }
@@ -421,11 +496,21 @@ const backup = i => saveData.backups[i]
 const act = {
   addFolder: () => addFolder(),
   settings: () => { scrolls.settings = 0; go('settings') },
-  back: () => { const id = V.id; go('shelf'); app.querySelector(`[data-key="g${id}"]`)?.focus() },
-  open: d => { dexData = saveData = folderData = spriteData = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '' }); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0; go('game', { id: d.id, tab: 'about' }); app.querySelector('.play')?.focus({ preventScroll: true }) },
+  async back() {
+    const id = V.id, was = V.page
+    if (was === 'game') {
+      app.dataset.page = 'leaving'
+      slot(id)?.scrollIntoView({ block: 'nearest' })
+      await Scene.fly(slot(id)?.querySelector('.cube').getBoundingClientRect(), false)
+    }
+    go('shelf')
+    ;(was === 'game' ? slot(id) : app.querySelector('[data-key=set]'))?.focus({ preventScroll: true })
+  },
+  open: d => { dexData = saveData = folderData = spriteData = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '', dex: false, dexSel: null }); shown.clear(); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0; 
+    const from = slot(d.id)?.querySelector('.cube').getBoundingClientRect()
+    go('game', { id: d.id, tab: 'about' }); app.querySelector('.play')?.focus({ preventScroll: true }); return Scene.fly(from, true) },
   async tab(d) {
     dirty = false; V.tab = d.tab; render()
-    if (d.tab === 'dex') await loadDex()
     if (d.tab === 'saves') await loadSaves()
     if (d.tab === 'sprites' && !folderData) {
       folderData = (await call('spriteFolders', V.id)).filter(f => !/^Pokemon\/(Front|Back|Icons)/i.test(f.dir))
@@ -433,7 +518,13 @@ const act = {
     }
   },
   play: () => call('launch', V.id),
-  addGames, dexMon: d => dexMon(Number(d.i), game().spoilers), spoilers: () => call('updateGame', V.id, { spoilers: !game().spoilers }),
+  addGames, openDex, closeDex, flip: Scene.flip, straight: Scene.reset,
+  dexMon(d) { V.dexSel = Number(d.i); drawDex(); $('#dexInfo').scrollTop = 0; if (padding) ($('#dexInfo button') || document.activeElement).focus() },
+  reveal() { shown.add(dexData.entries[V.dexSel].key); drawDex() },
+  async swap(d) { const out = await call('replaceSprite', V.id, pic(d.i).rel); if (out) { tellSwap(out); await afterSwap() } },
+  async unswap(d) { await call('restoreSprite', V.id, pic(d.i).rel); toast('Original restored'); await afterSwap() },
+  async takeOut(d) { if (await call('exportSprite', V.id, pic(d.i).rel)) toast('Exported') },
+  spoilers: () => call('updateGame', V.id, { spoilers: !game().spoilers }),
   async moveIn() { const k = await call('moveGame', V.id); toast(k ? `Copied, but the old folder could not be removed: ${k}` : 'Moved to your library', !!k) },
   pickInstallDir: () => call('pickInstallDir'), openInstallDir: () => call('openInstallDir'),
   async capture() { await call('launch', V.id, true); toast('Let the game reach its title screen. Pictures are taken over the first 30 seconds.') },
@@ -485,8 +576,8 @@ app.addEventListener('click', async e => {
   try { await act[b.dataset.act]({ ...b.dataset }) } catch (err) { console.warn(err.message) } finally { busy.delete(b.dataset.act) }
 })
 app.addEventListener('input', e => {
-  if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows() }
-  if (e.target.id === 'dexFind') { V.dexFind = e.target.value; $('.dex').innerHTML = dexGrid(game()) }
+  if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows(); parts.delete('shelf') }
+  if (e.target.id === 'dexFind') { V.dexFind = e.target.value; setHTML($('#dexGrid'), dexGrid(game())) }
   if (e.target.id === 'find') { V.find = e.target.value; V.limit = 120; render() }
   if (e.target.closest('#editForm')) dirty = true
 })
@@ -508,7 +599,7 @@ addEventListener('drop', e => {
   e.preventDefault()
   document.body.classList.remove('drop')
   const paths = [...e.dataTransfer.files].map(shelf.pathOf).filter(Boolean)
-  if (paths.length && !dlg.open) { if (V.page !== 'shelf') go('shelf'); takeIn(paths).catch(() => {}) }
+  if (paths.length && !dlg.open) { if (V.dex) return; if (V.page !== 'shelf') go('shelf'); takeIn(paths).catch(() => {}) }
 })
 let sizing
 addEventListener('resize', () => { clearTimeout(sizing); sizing = setTimeout(() => { if (V.page === 'shelf') render() }, 80) })
@@ -516,9 +607,9 @@ addEventListener('resize', () => { clearTimeout(sizing); sizing = setTimeout(() 
 // ---- arrows and controller -----------------------------------------------------
 function move(dx, dy) {
   const scope = dlg.open ? dlg : app
-  const all = [...scope.querySelectorAll('button,input,select,textarea')].filter(e => !e.disabled && e.offsetParent)
+  const all = [...scope.querySelectorAll('button,input,select,textarea')].filter(e => !e.disabled && e.offsetParent && !e.closest('[inert]'))
   const cur = document.activeElement
-  if (!all.includes(cur)) return (scope.querySelector('.slot,.play,.red') || all[0])?.focus()
+  if (!all.includes(cur)) return ((V.page === 'shelf' ? scope.querySelector('.slot,.red') : null) || all[0])?.focus()
   const c = cur.getBoundingClientRect()
   let best = null, score = Infinity
   for (const e of all) {
@@ -534,7 +625,7 @@ function move(dx, dy) {
   }
   best?.focus(); best?.scrollIntoView({ block: 'nearest' })
 }
-function back() { if (dlg.open) dlg.close(''); else if (V.page !== 'shelf') act.back() }
+function back() { if (dlg.open) dlg.close(''); else if (V.dex) closeDex(); else if (V.page !== 'shelf' && !busy.has('back')) { busy.add('back'); act.back().finally(() => busy.delete('back')) } }
 addEventListener('keydown', e => {
   if (e.key === 'F11') { e.preventDefault(); call('fullscreen'); return }
   const t = document.activeElement
@@ -545,6 +636,7 @@ addEventListener('keydown', e => {
   e.preventDefault(); move(...d)
 })
 const held = {}
+let padding = false // true once a controller is in use
 function pad(now) {
   requestAnimationFrame(pad)
   if (!document.hasFocus()) { for (const k in held) held[k] = Infinity; return }
@@ -555,14 +647,24 @@ function pad(now) {
     if (!on) { held[k] = 0; return }
     if (!held[k]) { held[k] = now + (repeat ? 380 : Infinity); fn() } else if (now > held[k]) { held[k] = now + 130; fn() }
   }
-  const [x, y] = g.axes
+  const [x, y, rx = 0, ry = 0] = g.axes
+  if (g.buttons.some(q => q.pressed)) padding = true
+  if (V.page === 'game' && !V.dex && Math.hypot(rx, ry) > 0.2) Scene.spin(rx * 4, -ry * 3)
   hit('l', b(14) || x < -0.6, () => move(-1, 0), true); hit('r', b(15) || x > 0.6, () => move(1, 0), true)
   hit('u', b(12) || y < -0.6, () => move(0, -1), true); hit('d', b(13) || y > 0.6, () => move(0, 1), true)
   hit('a', b(0), () => { const t = document.activeElement; if (t.tagName === 'SELECT') { t.selectedIndex = (t.selectedIndex + 1) % t.options.length; t.dispatchEvent(new Event('change', { bubbles: true })) } else t.click() })
   hit('b', b(1), back)
-  hit('s', b(9), () => { if (V.page === 'game' && !dlg.open) $('.play')?.click() })
+  hit('s', b(9), () => { if (V.page === 'game' && !V.dex && !dlg.open) $('.play')?.click() })
 }
 requestAnimationFrame(pad)
+
+// The shelf shifts a little with the pointer, like leaning to look at it.
+let lean = 0
+shelfEl.addEventListener('pointermove', e => {
+  if (lean || Scene.isCalm()) return
+  lean = requestAnimationFrame(() => { lean = 0; shelfEl.style.setProperty('--lean', `${((e.clientX / innerWidth - 0.5) * 30).toFixed(1)}%`) })
+})
+Scene.bind(stage)
 
 shelf.on(m => {
   if (m.type === 'state') { S = m.state; refresh() }

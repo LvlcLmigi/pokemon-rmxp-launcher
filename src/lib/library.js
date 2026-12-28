@@ -5,7 +5,7 @@ const crypto = require('crypto')
 
 const DEFAULTS = {
   headingFont: 'Fredoka', bodyFont: 'Figtree', textScale: 100,
-  wall: 'lagoon', boxShape: 'tall', onLaunch: 'minimize',
+  wall: 'lagoon', boxShape: 'tall', onLaunch: 'minimize', motion: true,
   startFullscreen: false, backupBeforePlay: true, installDir: '', onlineLookup: true
 }
 
