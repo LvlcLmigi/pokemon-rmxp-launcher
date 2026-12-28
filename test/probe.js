@@ -2,6 +2,7 @@
 // Run with Electron. Shows what the game lookup really gets back from the web.
 const { app, BrowserWindow } = require('electron')
 const { extract, extractListing } = require('../src/lib/scrape')
+app.on('window-all-closed', () => {}) // or the first closed window would end the run
 app.whenReady().then(async () => {
   const look = async (url, script) => {
     const w = new BrowserWindow({ show: false, width: 1100, height: 900, webPreferences: { partition: 'persist:web', sandbox: true } })
