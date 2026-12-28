@@ -128,3 +128,25 @@ test('data files that a game scrambles with its own key are read', async () => {
   const d = await D.load({ dir })
   assert.equal(d.species.get('SPOONCAT').name, 'Spooncat'); assert.ok(d.items.has('IRONCOAT'))
 })
+
+test('a Pokemon from another computer arrives like one from this computer', async () => {
+  const a = await side('new', -1, 0), b = await side('old', -1, 0)
+  const wa = JSON.parse(JSON.stringify(T.describe(a))), wb = JSON.parse(JSON.stringify(T.describe(b)))
+  assert.ok(T.judge(a, wb).ok); assert.match(T.judge(b, wa).notes.join(), /Spark doesn't exist there/)
+  const near = T.swap(await side('new', -1, 0), await side('old', -1, 0)), farA = T.receive(a, wb), farB = T.receive(b, wa)
+  assert.deepEqual([farA.name, farB.name, farB.evolvedFrom], [near.a.name, near.b.name, near.b.evolvedFrom])
+  const look = 'P[G[pl, :party, 0], :species, :name, :exp, :personalID, :ot, :natureflag, :obtainText, :totalhp, :attack, :iv, :ev]'
+  assert.deepEqual(ruby(farB.buf, look), ruby(near.b.buf, look))
+  const f = await side('fusion', -1, 0), wf = JSON.parse(JSON.stringify(T.describe(f)))
+  assert.match(T.judge(await side('new', 0, 0), wf).reason, /doesn't exist/)
+  assert.equal(T.receive(await side('fusion', -1, 1), wf).species, 'B3H5')
+})
+
+test('what another computer sends is checked, not trusted', async () => {
+  const good = JSON.parse(JSON.stringify(T.describe(await side('old', -1, 0))))
+  for (const w of [null, 5, [], {}, { ...good, id: '../x' }, { ...good, id: { a: 1 } }, { ...good, level: 101 }, { ...good, level: '5' }, { ...good, growth: 'constructor' }, { ...good, kind: '__proto__' }, { ...good, halves: ['A', 'B'] }, { ...good, name: '\\<>' }])
+    assert.throws(() => T.accept(w), /could not be read/)
+  const m = T.accept({ ...good, iv: { HP: 999, ATTACK: 31 }, ev: { HP: 252, ATTACK: 252, SPEED: 252 }, nature: 'GODLY', nickname: '\\me[x]<b>Bad\u0000'.padEnd(500, 'x'), pid: 2 ** 40, item: 'A B', moves: Array(90).fill({ id: 'TACKLE', pp: 1e9, up: 50 }), steps: 7, extra: 'no' }).m
+  assert.deepEqual([m.iv.HP, m.iv.ATTACK, m.ev.HP, m.nature, m.pid, m.item, m.moves.length, m.moves[0].pp, m.moves[0].up, m.steps, m.extra], [0, 31, 0, 'HARDY', 0, null, 4, 0, 0, 0, undefined])
+  assert.equal(m.nickname.length, 16); assert.doesNotMatch(m.nickname, /[\\<>\0]/)
+})

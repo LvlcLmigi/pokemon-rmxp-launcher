@@ -41,6 +41,7 @@ async function closeLink() {
   if (!Room.isCalm()) { linkEl.dataset.phase = 'off'; await pause(600) }
   if (V.link) return
   linkEl.hidden = true; linkEl.innerHTML = ''; L = null; parts.clear(); render()
+  if (V.reload) return location.reload()
   if (V.tab === 'saves') loadSaves()
   $('[data-key=linkbtn],[data-key=net]')?.focus({ preventScroll: true })
 }

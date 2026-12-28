@@ -822,7 +822,9 @@ shelf.on(m => {
 })
 call('state').then(async s => {
   S = s
-  threeD = Room.init($('#room canvas'), { quality: s.settings.graphics, onLost: () => location.reload() })
+  // A graphics driver that keeps giving up gets the flat shelf instead.
+  const lost = Number(sessionStorage.lost || 0)
+  threeD = lost < 4 && Room.init($('#room canvas'), { quality: s.settings.graphics, onLost: () => { sessionStorage.lost = lost + 1; if (V.link) V.reload = true; else location.reload() } })
   await Promise.all([document.fonts.load('600 20px Fredoka'), document.fonts.load('400 20px Figtree')]).catch(() => {})
   render(); if (threeD) Room.enter()
   if (s.settings.friendsOnline) netReady().then(friendLines).catch(() => {})
