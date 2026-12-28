@@ -1,0 +1,31 @@
+{
+  "name": "fangame-shelf",
+  "productName": "Fangame Shelf",
+  "version": "0.1.0",
+  "description": "A display shelf and launcher for RPG Maker XP Pokemon Essentials games",
+  "main": "src/main.js",
+  "private": true,
+  "author": "LvlcLmigi",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "build": {
+    "appId": "io.github.lvlclmigi.fangameshelf",
+    "files": ["src/**/*", "package.json"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Fangame-Shelf-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}
