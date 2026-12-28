@@ -33,9 +33,9 @@ textarea{resize:vertical;min-height:7rem;line-height:1.5}
 
 /* the shelf */
 .shelfpage{height:100%;display:flex;flex-direction:column}
-.top{display:flex;align-items:center;gap:.7rem;padding:1.1rem clamp(1.2rem,4vw,3.5rem);color:var(--on)}
+.top{display:flex;align-items:center;gap:.55rem;padding:1.1rem clamp(1.2rem,4vw,3.5rem);color:var(--on)}
 .top h1{font-size:1.75rem;margin-right:auto;white-space:nowrap}
-.top input{width:15rem;flex-shrink:1}.top select{width:auto}
+.top input{width:15rem;flex:0 1 15rem;min-width:6rem}.top select{width:auto}.top button{white-space:nowrap;padding:.55rem .8rem;flex:none}
 .empty{max-width:34rem;margin:7vh auto 0;color:var(--on);text-align:center}
 .empty h2{font-size:2.4rem;margin-bottom:.8rem}.empty p{margin-bottom:1.4rem;font-size:1.08rem}
 .empty button.red{font-size:1.1rem;padding:.85rem 1.5rem}
@@ -89,7 +89,7 @@ dialog img.shot{image-rendering:auto;width:100%;background:none}
 .end{display:flex;justify-content:flex-end;gap:.6rem;flex-wrap:wrap}
 #toast,#progress{position:fixed;left:50%;bottom:1.6rem;transform:translateX(-50%);background:rgba(8,10,13,.62);backdrop-filter:blur(14px);box-shadow:0 0 0 1px #ffffff24;color:#fff;border-radius:.7rem;padding:.75rem 1.2rem;max-width:min(44rem,90vw);z-index:9;box-shadow:0 .4rem 1.2rem #0006}
 #toast.bad{background:var(--red2)}#progress{bottom:auto;top:1rem}
-@media(max-width:1000px){.sprites{grid-template-columns:1fr}.folders{max-height:11rem}.top h1{font-size:1.35rem}.top input{width:9rem}}
+@media(max-width:1000px){.sprites{grid-template-columns:1fr}.folders{max-height:11rem}.top{flex-wrap:wrap}.top h1{font-size:1.35rem}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 body.drop::after{content:"Drop to add to your shelf";position:fixed;inset:1rem;z-index:8;display:grid;place-items:center;background:#0b2527d9;color:#fff;border:3px dashed #fff;border-radius:1rem;font:600 2rem var(--head),Fredoka,sans-serif;pointer-events:none}
 #progress button{margin-left:1rem;background:#fff;color:#15181c;padding:.3rem .8rem}
@@ -110,7 +110,7 @@ body.drop::after{content:"Drop to add to your shelf";position:fixed;inset:1rem;z
 .variants figcaption{font-weight:600;text-align:center}.variants button{padding:.4rem}
 
 #panel{position:absolute;inset:0 0 0 auto;width:min(58%,60rem);transform:translateX(102%);visibility:hidden;transition:transform .6s cubic-bezier(.2,.8,.2,1),visibility 0s .6s;box-shadow:-1rem 0 2.5rem #0006}
-[data-page=game] #panel,[data-page=settings] #panel{transform:none;visibility:visible;transition-delay:0s}
+[data-page=game] #panel,[data-page=settings] #panel,[data-page=skin] #panel{transform:none;visibility:visible;transition-delay:0s}
 #panel .paper{height:100%}
 .crumb{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1.5rem}.crumb button:first-child{margin-right:auto}
 .hero{display:grid;grid-template-columns:3fr 2fr;gap:.8rem;margin-top:1.3rem}
@@ -163,7 +163,7 @@ body.drop::after{content:"Drop to add to your shelf";position:fixed;inset:1rem;z
 .flat #room{background:linear-gradient(#1f4d53,#12292d)}
 .top{position:relative;z-index:2;margin:1rem 1.2rem 0;padding:.75rem 1.1rem;background:var(--glass);backdrop-filter:blur(10px) saturate(1.25);box-shadow:0 0 0 1px #ffffff1f,0 .8rem 2rem #0006;border-radius:1rem}
 #shelf{transition:opacity .35s,visibility 0s}
-[data-page=game] #shelf,[data-page=leaving] #shelf,[data-page=settings] #shelf,[data-page=playing] #shelf{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
+[data-page=game] #shelf,[data-page=leaving] #shelf,[data-page=settings] #shelf,[data-page=skin] #shelf,[data-page=playing] #shelf{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
 .wall{position:absolute;inset:0;overflow:clip}
 .slot{position:absolute;left:0;top:0;padding:0;background:none;border-radius:.4rem}.slot:hover{background:none}
 .slot:focus-visible{outline-offset:5px}
@@ -174,16 +174,27 @@ body.drop::after{content:"Drop to add to your shelf";position:fixed;inset:1rem;z
 .empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:1.8rem 2rem;text-align:left}
 .flat .wall{position:relative;flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:3rem 1.8rem;padding:2rem;align-content:start}.flat .slot{position:relative}
 .flat .hands{display:none}.flatbox{display:grid;grid-template:100%/100%;place-items:center;aspect-ratio:1.4;border-radius:.4rem;overflow:hidden;background:hsl(var(--h,200) 45% 32%);box-shadow:0 .8rem 1.4rem #0007}.flatbox img{grid-area:1/1;width:100%;height:100%;object-fit:cover}.flatbox b{grid-area:1/1;align-self:end;justify-self:stretch;padding:.5rem .8rem;background:#000a;font:600 1.3rem var(--head)}
-#stage{right:min(44%,44rem);visibility:hidden;touch-action:none;cursor:grab}#stage.held{cursor:grabbing}[data-page=game] #stage{visibility:visible}
+#stage{right:min(44%,44rem);visibility:hidden;touch-action:none;cursor:grab}#stage.held{cursor:grabbing}[data-page=game] #stage,[data-page=skin] #stage{visibility:visible}
 #stage .flatbox{width:70%;margin:20vh auto 0}
-.hands{position:absolute;bottom:1.6rem;left:50%;transform:translateX(-50%);display:flex;gap:.6rem;opacity:0;transition:opacity .4s .5s}[data-page=game] .hands{opacity:1}.hands button{background:var(--glass);backdrop-filter:blur(14px);box-shadow:0 0 0 1px #ffffff1f}.hands button:hover{background:rgba(40,44,50,.8)}
+.hands{position:absolute;bottom:1.6rem;left:50%;transform:translateX(-50%);display:flex;gap:.6rem;opacity:0;transition:opacity .4s .5s}[data-page=game] .hands,[data-page=skin] .hands{opacity:1}.hands button{background:var(--glass);backdrop-filter:blur(14px);box-shadow:0 0 0 1px #ffffff1f}.hands button:hover{background:rgba(40,44,50,.8)}
 #panel{width:min(44%,44rem);background:var(--glass);backdrop-filter:blur(12px) saturate(1.25);box-shadow:-1px 0 0 #ffffff1f,-1rem 0 2.5rem #0006}
 .hero{grid-template-columns:2fr 1.15fr 1fr;gap:.6rem}.hero .play{font-size:1.5rem}
 .dexbtn{background:rgba(255,255,255,.13);font-size:1.1rem;gap:.5rem;padding:.6rem}.dexbtn:hover{background:rgba(255,255,255,.22)}
 .dexbtn .lens{width:1.3rem;height:1.3rem}.swap{font-style:normal;font-size:1.3rem;line-height:1}
 select option{background:#15181c;color:#f3f1ec}
 #playing{visibility:hidden}[data-page=playing] #playing{visibility:visible}
-#playing .keys{position:absolute;top:1rem;right:1rem;display:flex;gap:.5rem;padding:.5rem}
+#playing .keys{position:absolute;z-index:2;top:.6rem;right:.6rem;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.4rem;padding:.5rem;transition:opacity .15s}
+#playing .keys button{padding:.45rem .75rem}#playing .keys button[aria-pressed=true]{background:var(--red)}
+#playing .keys.side{flex-direction:column;top:auto;bottom:.6rem;font-size:.9rem}
+/* the buttons fade away by themselves, and come back under the pointer */
+#playing .keys.fades{animation:arrive 2.4s}#playing .keys.fades:not(:hover,:focus-within){opacity:.08;transition:opacity .9s .5s}@keyframes arrive{0%,72%{opacity:1}}
+.vol{display:flex;align-items:center;gap:.5rem;margin:0 .3rem;font-size:.92rem}.vol input{width:6rem;margin:0;padding:0;accent-color:var(--red)}
+.rom{position:absolute;border:0;background:#000;opacity:0;pointer-events:none}.rom.on{opacity:1;pointer-events:auto}
+.theatre #room{visibility:hidden}.theatre #playing{background:#000}
+.chips{display:flex;flex-wrap:wrap;gap:.5rem}.chips button[aria-pressed=true]{background:var(--ink);color:#15181c}
+.swatches button{display:inline-flex;align-items:center;gap:.28rem}.swatches i{width:.95rem;height:.95rem;border-radius:50%;box-shadow:0 0 0 1px #0006}.swatches i:last-of-type{margin-right:.35rem}.swatches span{display:inline-flex;gap:2px}
+.colors{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr));gap:.2rem 1rem}.colors input{height:2.7rem;padding:.25rem;cursor:pointer}
+.which{display:grid;gap:.5rem;margin-bottom:1.2rem}.which button{text-align:left}.which small{display:block;font-weight:400;color:var(--soft)}
 
 /* the Pokedex and the link keep their own colours */
 #dex button,#link .screen button{background:#0001}#dex button.red,#link button.red{background:var(--red);color:#fff}

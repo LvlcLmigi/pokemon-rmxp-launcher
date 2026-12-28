@@ -9,7 +9,7 @@ app.on('window-all-closed', () => {})
 app.whenReady().then(async () => {
   const { games } = JSON.parse(fs.readFileSync(process.argv.find(a => a.endsWith('.json')) || path.join(__dirname, '../catalogue/known.json'), 'utf8'))
   let bad = 0
-  for (const u of [...new Set(games.flatMap(g => g.u))]) {
+  for (const u of [...new Set(games.flatMap(g => [g.u, ...g.m || []]))]) {
     const w = new BrowserWindow({ show: false, width: 1100, height: 900 }); w.webContents.setAudioMuted(true)
     let code = 0; w.webContents.on('did-navigate', (_e, _u, c) => { code = c })
     await Promise.race([w.loadURL(u).catch(() => {}), new Promise(r => setTimeout(r, 20000))]); await new Promise(r => setTimeout(r, 1500))

@@ -3,11 +3,9 @@
 // lookups, the visible "find it yourself" window, and picture downloads.
 const { BrowserWindow, WebContentsView, session, ipcMain } = require('electron')
 const path = require('path')
-const { extract, extractListing, match } = require('./scrape')
+const { extract } = require('./scrape')
 const { imageExt } = require('./library')
 
-const LISTS = ['https://eeveeexpo.com/completed-games/', 'https://eeveeexpo.com/released-games/', 'https://eeveeexpo.com/games-in-development/']
-const WEEK = 7 * 864e5
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const isWeb = u => { try { return /^https?:$/.test(new URL(u).protocol) } catch { return false } }
 
@@ -35,40 +33,29 @@ async function withPage(fn) {
   try { return await fn(open) } finally { w.destroy() }
 }
 
-// The list of games on Eevee Expo, refreshed at most weekly and read slowly.
-async function refreshIndex(cache, open, onProgress) {
-  if (cache.items?.length && Date.now() - cache.at < WEEK) return cache
-  const items = []
-  let failed = null
-  for (const base of LISTS) {
-    try {
-      let pages = 1
-      for (let p = 1; p <= pages && p <= 40; p++) {
-        const r = await open(p === 1 ? base : `${base}page-${p}`, extractListing)
-        items.push(...r.items)
-        pages = Math.max(pages, r.pages)
-        onProgress?.(`Reading the Eevee Expo game list, page ${p} of ${pages}`)
-        await wait(1200)
+// Reads one page for each job, one after another. onPage gets what was found there.
+async function read(jobs, onStart, onPage) {
+  const failed = []
+  if (jobs.length) await withPage(async open => {
+    for (const [i, j] of jobs.entries()) {
+      onStart?.(j)
+      let page = null
+      for (const url of j.urls.length > 1 ? j.urls : [j.urls[0], j.urls[0]]) { // a single page gets a second chance
+        page = await open(url, extract).catch(() => null)
+        if (page && (page.synopsis || page.images.length) && !/^(just a moment|access denied|attention required|403|404|error)/i.test(page.title)) break
+        page = null; await wait(2000)
       }
-    } catch (e) { failed = e }
-  }
-  if (!items.length) throw failed || new Error('Eevee Expo did not return any games')
-  return { at: failed ? 0 : Date.now(), items }
+      if (page) await onPage(j, page); else failed.push(j)
+      if (i < jobs.length - 1) await wait(1200)
+    }
+  })
+  return failed
 }
 
-async function lookup(games, cache, onProgress, onFound) {
-  return withPage(async open => {
-    const idx = await refreshIndex(cache, open, onProgress)
-    const missed = []
-    for (const g of games) {
-      onProgress?.(`Looking up ${g.title}`)
-      const hit = match(g.title, idx.items)
-      if (!hit) { missed.push(g.title); continue }
-      try { await onFound(g, await open(hit.url, extract)) } catch { missed.push(g.title) }
-      await wait(1200)
-    }
-    return { index: idx, missed }
-  })
+async function text(url) {
+  const r = await webSession().fetch(url, { signal: AbortSignal.timeout(20000) })
+  if (!r.ok) throw new Error(`The site answered ${r.status}`)
+  return r.text()
 }
 
 async function download(url, referrer) {
@@ -102,7 +89,7 @@ function browse(parent, game) {
   const tell = () => { if (!w.isDestroyed()) w.webContents.send('finder', { url: wc.getURL(), title: wc.getTitle(), back: wc.navigationHistory.canGoBack() }) }
   for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-finish-load']) wc.on(ev, tell)
   w.loadFile(path.join(__dirname, '..', 'ui', 'finder.html'))
-  const q = `"${game.title}" pokemon fan game eeveeexpo OR pokecommunity`
+  const q = game.system ? `${game.title} pokemon game` : `"${game.title}" pokemon fan game`
   wc.loadURL(isWeb(game.sourceUrl) ? game.sourceUrl : `https://duckduckgo.com/?q=${encodeURIComponent(q)}`).catch(() => {})
   return new Promise(resolve => {
     let result = null
@@ -119,4 +106,4 @@ function browse(parent, game) {
   })
 }
 
-module.exports = { lookup, download, browse, isWeb }
+module.exports = { read, text, download, browse, isWeb }

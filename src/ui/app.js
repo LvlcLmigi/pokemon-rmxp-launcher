@@ -79,7 +79,7 @@ function visibleGames() {
 function rows() {
   const list = visibleGames()
   if (!S.games.length) {
-    return `<div class="empty glass"><h2>Your shelf is ready</h2><p>Drop a downloaded game here (.zip, .rar or .7z), or a folder that already has games in it. Each game gets its own box.</p><button class="red" data-act="addGames" data-key="add">Add games</button></div>`
+    return `<div class="empty glass"><h2>Your shelf is ready</h2><p>Drop a downloaded game here (.zip, .rar or .7z), a ROM, or a folder that already has games in it. Each game gets its own box.</p><button class="red" data-act="addGames" data-key="add">Add games</button></div>`
   }
   if (!list.length) return '<div class="empty glass"><h2>Nothing matches</h2><p>Try a different search or filter.</p></div>'
   return list.map(g => `<button class="slot ${g.missing ? 'gone' : ''}" data-act="open" data-id="${g.id}" data-key="g${g.id}" aria-label="${esc(g.title)}">${
@@ -89,7 +89,7 @@ function placeSlots(rects) {
   for (const [id, x, y, w, h] of rects) { const e = slot(id); if (e) e.style.cssText = `transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px);width:${w.toFixed(1)}px;height:${h.toFixed(1)}px` }
   const n = $('#cases'); if (n) n.innerHTML = Room.cases > 1 ? `<button data-act="caseLeft" ${Room.at ? '' : 'disabled'} tabindex="-1" aria-label="Previous bookcase">‹</button><span>Bookcase ${Room.at + 1} of ${Room.cases}</span><button data-act="caseRight" ${Room.at < Room.cases - 1 ? '' : 'disabled'} tabindex="-1" aria-label="Next bookcase">›</button>` : ''
 }
-const forRoom = g => ({ id: g.id, title: g.title, developer: g.developer, synopsis: g.synopsis, missing: g.missing, tone: tone(g), art: g.art && media(g.art), cover: g.cover && media(g.cover), shots: g.shots.slice(0, 3).map(p => media(p)) })
+const forRoom = g => ({ id: g.id, title: g.title, band: system(g)?.short, kind: system(g) && `For ${system(g).name}`, developer: g.developer, synopsis: g.synopsis, missing: g.missing, tone: tone(g), art: g.art && media(g.art), cover: g.cover && media(g.cover), shots: g.shots.slice(0, 3).map(p => media(p)) })
 let roomKey = ''
 function furnish() {
   if (!threeD) return
@@ -112,6 +112,7 @@ function shelfPage() {
     <button data-act="openOnline" data-key="net">Trade online</button>
     <button data-act="lookupAll" data-key="lk">Find info</button>
     <button data-act="addGames" data-key="add">Add games</button>` : ''}
+    <button data-act="skins" data-key="skins">Handheld</button>
     <button data-act="settings" data-key="set">Settings</button></div>
     <div class="wall" data-scroll="wall">${rows()}</div><div id="cases"></div></div>`
 }
@@ -120,12 +121,14 @@ const TABS = { about: 'About', saves: 'Saves', sprites: 'Other graphics', edit: 
 
 const stagePage = g => `${threeD ? '' : flatBox(g)}<div class="hands"><button data-act="flip" data-key="flip">Turn over</button><button data-act="straight" data-key="straight">Straighten</button></div>`
 function gamePage(g) {
+  const sys = system(g), need = sys?.app && !S.emulators[sys.app.id], tabs = Object.entries(TABS).filter(([k]) => !sys || k !== 'sprites')
   return `<main class="paper" data-scroll="paper${V.tab}"><div class="crumb"><button data-act="back" data-key="back">Put it back</button><button data-act="favorite" data-key="fav" aria-pressed="${!!g.favorite}">Favorite</button><button data-act="gameFolder" data-key="gf">Folder</button></div>
     <h1>${esc(g.title)}</h1>
-    <p class="sub">${[g.developer && `By ${esc(g.developer)}`, esc(g.status), `${time(g.playSeconds)}${g.playSeconds < 60 ? ' played' : ' of play'}`, g.lastPlayed ? `last played ${day(g.lastPlayed)}` : ''].filter(Boolean).join(', ')}</p>
-    <div class="hero"><button class="play" data-act="play" data-key="play" ${g.running || g.missing ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
-    <button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button><button class="dexbtn" data-act="openLink" data-key="linkbtn" ${g.missing ? 'disabled' : ''}><i class="swap" aria-hidden="true">⇄</i>Trade</button></div>
-    <div class="tabs" role="tablist">${Object.entries(TABS).map(([k, v]) => `<button role="tab" aria-selected="${V.tab === k}" data-act="tab" data-tab="${k}" data-key="t${k}">${v}</button>`).join('')}</div>
+    <p class="sub">${[sys && esc(sys.name), g.developer && `By ${esc(g.developer)}`, esc(g.status), `${time(g.playSeconds)}${g.playSeconds < 60 ? ' played' : ' of play'}`, g.lastPlayed ? `last played ${day(g.lastPlayed)}` : ''].filter(Boolean).join(', ')}</p>
+    <div class="hero"><button class="play" data-act="play" data-key="play" ${g.running || g.missing || need ? 'disabled' : ''}>${g.running ? 'Playing now' : g.missing ? 'Game not found' : 'Play'}</button>
+    ${sys ? '' : `<button class="dexbtn" data-act="openDex" data-key="dexbtn"><i class="lens"></i>Pokédex</button><button class="dexbtn" data-act="openLink" data-key="linkbtn" ${g.missing ? 'disabled' : ''}><i class="swap" aria-hidden="true">⇄</i>Trade</button>`}</div>
+    ${sys?.app ? `<p class="sub" style="margin-top:.9rem">${esc(sys.name)} games play in ${esc(sys.app.name)}, a free emulator that you install yourself. ${need ? 'Get it, then choose its program here.' : 'Its window is shown on the handheld\'s screen.'}</p><div class="bar">${need ? `<button data-act="emuSite" data-key="es">Get ${esc(sys.app.name)}</button>` : ''}<button ${need ? 'class="red"' : ''} data-act="emuPick" data-key="ep">${need ? 'Choose its program' : `Change the ${esc(sys.app.name)} program`}</button></div>` : ''}
+    <div class="tabs" role="tablist">${tabs.map(([k, v]) => `<button role="tab" aria-selected="${V.tab === k}" data-act="tab" data-tab="${k}" data-key="t${k}">${v}</button>`).join('')}</div>
     ${{ about, saves: savesTab, sprites: spritesTab, edit }[V.tab](g)}</main>`
 }
 
@@ -150,9 +153,20 @@ function edit(g) {
   <h2>Remove</h2><p class="sub">This takes the box off the shelf. The game and its saves stay on your computer.</p><div class="bar"><button data-act="remove" data-key="rm">Remove from shelf</button></div>`
 }
 
-function savesTab() {
+const KINDS = { auto: 'Before playing', manual: 'By you', edited: 'Before an edit', traded: 'Before a trade', replaced: 'Before a restore', deleted: 'Before deleting' }
+const size = n => (n < 1e6 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`)
+function romSaves(g, d) {
+  if (system(g).app) return `<p class="sub">${esc(system(g).app.name)} keeps the saves of this game in its own folder.</p>`
+  const main = d.list.find(f => f.file === 'game.sav'), quick = d.list.find(f => f.file === 'quick.state')
+  const row = (f, name, more) => `<div class="save"><h3>${name}</h3><div class="facts"><span>Saved ${moment(f.mtime)}</span><span>${size(f.size)}</span></div>${more}</div>`
+  return `${main ? row(main, 'Cartridge save', '<div class="bar" style="margin:0"><button data-act="romBackup" data-key="rb">Back up</button><button data-act="romExport" data-key="rx">Export</button></div>') : '<p class="sub">No save yet. It shows up after you save in the game.</p>'}${quick ? row(quick, 'Quick save', '<p class="sub">Load it with "Quick load" while you play.</p>') : ''}
+  <div class="bar"><button data-act="romImport" data-key="ri" ${g.running ? 'disabled' : ''}>Import a save</button></div><p class="sub">A .sav or .srm file from another emulator works too.</p>
+  <h2>Backups</h2>${d.backups.length ? `<div class="lines">${d.backups.map((b, i) => `<div><span>${moment(b.when)}<br><span class="sub">${KINDS[b.kind] || ''}</span></span><button data-act="romRestore" data-i="${i}" data-key="r${i}">Restore</button><button data-act="dropBackup" data-i="${i}" data-key="d${i}">Delete</button></div>`).join('')}</div>` : '<p class="sub">None yet. A backup is made each time you press Play.</p>'}`
+}
+function savesTab(g) {
   const d = saveData
   if (!d) return '<p class="sub">Reading saves</p>'
+  if (d.rom) return romSaves(g, d)
   const cards = d.list.map((s, i) => {
     const n = s.info
     if (!n) return `<div class="save"><h3>${esc(s.file)}</h3><p class="facts">This save can't be read (${esc(s.error)}), but you can still back it up.</p><div class="bar"><button data-act="saveBackup" data-i="${i}" data-key="sb${i}">Back up</button></div></div>`
@@ -160,10 +174,9 @@ function savesTab() {
     <div class="party">${n.party.map(p => `<div class="mon"><i>${p.icon ? `<img src="${media(p.icon)}" alt="">` : ''}</i><div><b>${esc(p.egg ? 'Egg' : p.name || monName(p))}</b><span>${[p.level && `Lv. ${p.level}`, p.name && !p.egg && monName(p), p.shiny && 'Shiny'].filter(Boolean).map(esc).join(', ')}</span></div></div>`).join('')}</div>
     <div class="bar" style="margin:0"><button data-act="saveEdit" data-i="${i}" data-key="se${i}">Edit</button><button data-act="saveBackup" data-i="${i}" data-key="sb${i}">Back up</button><button data-act="saveExport" data-i="${i}" data-key="sx${i}">Export</button><button data-act="saveDelete" data-i="${i}" data-key="sd${i}">Delete</button></div></div>`
   }).join('')
-  const kinds = { auto: 'Before playing', manual: 'By you', edited: 'Before an edit', traded: 'Before a trade', replaced: 'Before a restore', deleted: 'Before deleting' }
   return `${d.dir ? cards || '<p class="sub">The save folder is empty.</p>' : '<p class="sub">No saves found yet. They show up after you save in the game, or you can point to the folder yourself.</p>'}
   <div class="bar">${d.dir ? '<button data-act="saveImport" data-key="si">Import a save</button><button data-act="saveDir" data-key="so">Open save folder</button>' : ''}<button data-act="saveDirPick" data-key="sp">Choose save folder</button></div>
-  <h2>Backups</h2>${d.backups.length ? `<div class="lines">${d.backups.map((b, i) => `<div><span>${moment(b.when)}, ${esc(b.file)}<br><span class="sub">${kinds[b.kind] || ''}</span></span><button data-act="restore" data-i="${i}" data-key="r${i}">Restore</button><button data-act="dropBackup" data-i="${i}" data-key="d${i}">Delete</button></div>`).join('')}</div>` : '<p class="sub">None yet. A backup is made each time you press Play.</p>'}`
+  <h2>Backups</h2>${d.backups.length ? `<div class="lines">${d.backups.map((b, i) => `<div><span>${moment(b.when)}, ${esc(b.file)}<br><span class="sub">${KINDS[b.kind] || ''}</span></span><button data-act="restore" data-i="${i}" data-key="r${i}">Restore</button><button data-act="dropBackup" data-i="${i}" data-key="d${i}">Delete</button></div>`).join('')}</div>` : '<p class="sub">None yet. A backup is made each time you press Play.</p>'}`
 }
 const monName = p => p.speciesName || (typeof p.species === 'number' ? `No. ${p.species}` : nice(p.species))
 
@@ -351,13 +364,16 @@ function settingsPage() {
   <h2>Playing</h2><label>Games play<select data-set="playIn" id="set-playIn" data-key="playIn">${opt('handheld', 'Inside the handheld', s.playIn)}${opt('window', 'In their own window', s.playIn)}</select></label>
   <label>When a game starts in its own window<select data-set="onLaunch" id="set-onLaunch" data-key="onLaunch">${opt('minimize', 'Minimize the shelf, and bring it back after', s.onLaunch)}${opt('stay', 'Leave the shelf open', s.onLaunch)}</select></label>
   ${check('backupBeforePlay', 'Back up saves before every session (keeps the last 10 for each save)')}
-  ${check('startFullscreen', 'Open in full screen')}${check('onlineLookup', 'Allow automatic lookups on Eevee Expo')}
+  ${check('fadeButtons', 'Fade the buttons away while playing, until you point at them')}
+  ${check('startFullscreen', 'Open in full screen')}${check('onlineLookup', 'Look up new games online: get the game list, and read the page of each game you add')}
+  <div class="bar"><button data-act="skins" data-key="skins2">Change how the handheld looks</button></div>
+  ${Object.entries(Object.fromEntries(Object.values(S.systems).filter(x => x.app).map(x => [x.app.id, x]))).map(([k, x]) => `<div class="lines"><div><span>${esc(x.app.name)}, for ${esc(Object.values(S.systems).filter(y => y.app?.id === k).map(y => y.name).join(' and '))}<br><code>${esc(S.emulators[k] || 'Not chosen yet')}</code></span><button data-act="emuPick" data-app="${k}" data-key="ep${k}">Choose</button><button data-act="emuSite" data-app="${k}" data-key="es${k}">Website</button></div></div>`).join('')}
   <h2>Library folder</h2><p class="sub">Archives are unpacked here, and games you move go here.</p><p style="margin-top:.5rem"><code>${esc(S.installDir)}</code></p><div class="bar"><button data-act="pickInstallDir" data-key="pid">Change</button><button data-act="openInstallDir" data-key="oid">Open it</button></div>
   <h2>Folders to check for games</h2><div class="lines">${S.folders.map((f, i) => `<div><code>${esc(f)}</code><button data-act="dropFolder" data-i="${i}" data-key="df${i}">Forget</button></div>`).join('')}</div>
   <div class="bar"><button data-act="addFolder" data-key="add">Add a folder</button>${S.folders.length ? '<button data-act="rescan" data-key="rs">Check for new games</button>' : ''}</div>
   <h2>Add to Steam</h2><ol><li>In Steam, open the Games menu and choose "Add a Non-Steam Game to My Library".</li><li>Tick Fangame Shelf in the list, or press Browse and pick the file below.</li><li>Press "Add Selected Programs".</li></ol>
   <p><code>${esc(S.exe)}</code></p><div class="bar"><button data-act="copyExe" data-key="ce">Copy the path</button><button data-act="showExe" data-key="sh">Show the file</button></div>
-  <h2>Controller and keyboard</h2><p class="sub">Move with the stick, D-pad or arrow keys. A or Enter opens, B or Escape goes back, Start plays the open game. Drag the box or use the right stick to turn it, and scroll to zoom. On the shelf, scrolling moves to the next bookcase. F11 toggles full screen.</p></div></main>`
+  <h2>Controller and keyboard</h2><p class="sub">Move with the stick, D-pad or arrow keys. A or Enter opens, B or Escape goes back, Start plays the open game. Drag the box or use the right stick to turn it, and scroll to zoom. On the shelf, scrolling moves to the next bookcase. F11 toggles full screen.</p><p class="sub" style="margin-top:.6rem">ROMs start with the arrow keys, Z for A, X for B, A for X, S for Y, Q and E for L and R, Enter for Start and V for Select. Change them with "Set buttons" while you play. On a controller, hold Start and Select for a second to take the cartridge out.</p></div></main>`
 }
 
 const scrolls = {}
@@ -385,10 +401,11 @@ function render() {
   const g = V.page === 'game' ? game() : null
   setHTML(shelfEl, shelfPage())
   furnish(); if (threeD) placeSlots(Room.rects())
-  setHTML(stage, g ? stagePage(g) : '')
-  if (V.page === 'game' || V.page === 'settings') setHTML(panel, g ? gamePage(g) : settingsPage())
+  setHTML(stage, g ? stagePage(g) : V.page === 'skin' && threeD ? '<div class="hands"><button data-act="straight" data-key="straight">Straighten</button></div>' : '')
+  if (['game', 'settings', 'skin'].includes(V.page)) setHTML(panel, g ? gamePage(g) : V.page === 'skin' ? skinPage() : settingsPage())
+  if (V.page === 'skin') showSkin(); else if (shownSkin) hideSkin()
   app.dataset.page = V.page
-  shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !['game', 'settings'].includes(V.page) || V.dex || V.link; stage.inert = V.page !== 'game' || V.dex || V.link
+  shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !['game', 'settings', 'skin'].includes(V.page) || V.dex || V.link; stage.inert = !['game', 'skin'].includes(V.page) || V.dex || V.link
   drawDex(); drawLink()
 }
 
@@ -401,7 +418,7 @@ function go(page, extra = {}) {
   Object.assign(V, { page }, extra)
   render()
 }
-async function loadSaves() { const id = V.id; saveData = null; const d = await call('saves', id); if (V.id === id) { saveData = d; if (V.tab === 'saves') refresh() } }
+async function loadSaves() { const id = V.id; saveData = null; const d = await call(game().system ? 'romSaves' : 'saves', id); if (V.id === id) { saveData = d; if (V.tab === 'saves') refresh() } }
 async function loadDex() { const id = V.id; const d = await call('dex', id); if (V.id === id) { dexData = d; if (dexEl.dataset.phase === 'on') drawDex() } }
 async function loadFolder(dir) { V.folder = dir; V.find = ''; V.limit = 120; spriteData = null; const d = await call('sprites', V.id, dir); if (V.folder === dir) { spriteData = d; refresh() } }
 async function reloadSprites() { spriteVersion++; spriteData = await call('sprites', V.id, V.folder); refresh() }
@@ -486,8 +503,9 @@ function tellSwap(out) {
 // ---- adding games ------------------------------------------------------------
 async function takeIn(paths) {
   if (!paths.length) return
+  const before = new Set(S.games.map(g => g.id))
   const r = await call('sort', paths)
-  if (r.unknown.length && !r.archives.length && !r.games.length && !r.others.length) return toast(`No RPG Maker XP game was found in ${r.unknown.join(', ')}`, true)
+  if (r.unknown.length && !r.archives.length && !r.games.length && !r.others.length) return toast(`No RPG Maker XP game or ROM was found in ${r.unknown.join(', ')}`, true)
   const done = []
   for (const file of r.archives) {
     try {
@@ -502,33 +520,36 @@ async function takeIn(paths) {
   }
   const fresh = r.games.filter(g => !(g.shelved && g.inLibrary)), others = r.others.filter(g => !g.shelved)
   if (fresh.length || others.length) {
-    const row = (g, on) => `<label class="check"><input type="checkbox" name="g" value="${esc(g.dir)}" ${on ? 'checked' : ''}><span>${esc(g.title)}<br><code>${esc(g.dir)}</code></span></label>`
+    const row = (g, on) => `<label class="check"><input type="checkbox" name="g" value="${esc(g.system ? g.exe : g.dir)}" ${on ? 'checked' : ''}><span>${esc(g.title)}<br><code>${esc(g.system ? `${system(g).name}, ${g.exe}` : g.dir)}</code></span></label>`
     const a = await show(`<h2>${plural(fresh.length + others.length, 'game')} found</h2>${fresh.map(g => row(g, true)).join('')}${others.length ? `<p>These are RPG Maker XP games, but don't look like Pokémon Essentials:</p>${others.map(g => row(g, false)).join('')}` : ''}
-    <p class="sub">Moving puts each game's folder in ${esc(S.installDir)}, saves included.</p><div class="end"><button value="">Cancel</button><button value="stay">Leave them where they are</button><button class="red" value="move">Move to my library</button></div>`)
+    <p class="sub">Moving puts each game in ${esc(S.installDir)}, saves included.</p><div class="end"><button value="">Cancel</button><button value="stay">Leave them where they are</button><button class="red" value="move">Move to my library</button></div>`)
     if (a) {
       const dirs = a.form.getAll('g')
       const out = await call('addGames', dirs, a.choice === 'move')
       if (out.kept.length) return toast(`Copied, but the old folder could not be removed: ${out.kept.join(', ')}`, true)
-      done.push(...[...fresh, ...others].filter(g => dirs.includes(g.dir)).map(g => g.title))
+      done.push(...[...fresh, ...others].filter(g => dirs.includes(g.system ? g.exe : g.dir)).map(g => g.title))
     }
   } else if (r.games.length && !r.archives.length) toast('Already on the shelf')
   if (done.length) toast(`Added ${done.length > 3 ? plural(done.length, 'game') : done.join(', ')}`)
+  await lookUpNew(before)
 }
 async function addGames() {
-  const r = await show(`<h2>Add games</h2><p>You can also drop archives or folders straight onto the shelf.</p><div class="bar"><button class="red" value="zip" autofocus>Install from .zip, .rar or .7z</button><button value="folder">Add a folder</button></div><p class="sub">Games are installed in ${esc(S.installDir)}. You can change that in Settings.</p><div class="end"><button value="">Cancel</button></div>`)
+  const r = await show(`<h2>Add games</h2><p>You can also drop archives, ROMs or folders straight onto the shelf. ROMs can be for Game Boy, Game Boy Color, Game Boy Advance, DS, Nintendo 64, 3DS, GameCube and Wii.</p><div class="bar"><button class="red" value="zip" autofocus>Choose a .zip, .rar, .7z or ROM</button><button value="folder">Add a folder</button></div><p class="sub">Games are installed in ${esc(S.installDir)}. You can change that in Settings.</p><div class="end"><button value="">Cancel</button></div>`)
   if (r) await takeIn(await call(r.choice === 'zip' ? 'pickArchives' : 'pickFolder'))
 }
 
 async function addFolder(dir) {
+  const before = new Set(S.games.map(g => g.id))
   const r = await call('addFolder', dir)
   if (!r) return
   if (r.others.length) {
     const a = await show(`<h2>${r.added ? `Added ${plural(r.added, 'game')}` : 'Is one of these yours?'}</h2><p>These are RPG Maker XP games, but they don't look like Pokémon Essentials. Tick any that belong on the shelf.</p>
     ${r.others.map((o, i) => `<label class="check"><input type="checkbox" name="o" value="${i}"><span>${esc(o.title)}<br><code>${esc(o.dir)}</code></span></label>`).join('')}<div class="end"><button value="">Skip</button><button class="red" value="ok">Add ticked</button></div>`)
     if (a) await call('addOthers', a.form.getAll('o').map(i => r.others[i]))
-    return
+    return lookUpNew(before)
   }
-  toast(r.added ? `Added ${plural(r.added, 'game')}` : r.found ? 'Those games are already on the shelf' : 'No RPG Maker XP games were found in that folder', !r.found)
+  toast(r.added ? `Added ${plural(r.added, 'game')}` : r.found ? 'Those games are already on the shelf' : 'No RPG Maker XP games or ROMs were found in that folder', !r.found)
+  await lookUpNew(before)
 }
 
 // ---- what buttons do ---------------------------------------------------------
@@ -539,8 +560,9 @@ const act = {
   async back() {
     const id = V.id, was = V.page
     if (was === 'game') { app.dataset.page = 'leaving'; if (threeD) await Room.putBack() } else Room.haze(0)
+    if (was === 'skin' && V.from === 'settings') { V.from = ''; Room.haze(0.8); return go('settings') }
     go('shelf')
-    ;(was === 'game' ? slot(id) : app.querySelector('[data-key=set]'))?.focus({ preventScroll: true })
+    ;(was === 'game' ? slot(id) : app.querySelector(was === 'skin' ? '[data-key=skins]' : '[data-key=set]'))?.focus({ preventScroll: true })
   },
   async open(d) {
     dexData = saveData = folderData = spriteData = fusedList = null; Object.assign(V, { dexSave: '', dexShow: '', dexFind: '', dex: false, dexSel: null, fuse: null, link: false }); shown.clear(); for (const k in scrolls) if (k.startsWith('paper')) scrolls[k] = 0
@@ -556,8 +578,13 @@ const act = {
       if (folderData.length) await loadFolder((folderData.find(f => /^(Trainers|Characters)$/i.test(f.dir)) || folderData[0]).dir); else refresh()
     }
   },
-  play: () => (threeD && S.settings.playIn === 'handheld' ? playInside() : call('launch', V.id)),
-  viewClose() { V.view = V.view === 'far' ? 'close' : 'far'; return seatAgain() }, takeCart,
+  play: () => (isRom(game()) || (threeD && S.settings.playIn === 'handheld') ? playInside() : call('launch', V.id)),
+  ...playActs, ...skinActs,
+  emuSite: d => call('emulatorSite', d.app || system(game()).app.id), emuPick: d => call('pickEmulator', d.app || system(game()).app.id),
+  async romBackup() { await call('romBackup', V.id); toast('Backed up'); loadSaves() },
+  async romExport() { if (await call('romExport', V.id)) toast('Exported') },
+  async romImport() { if (await call('romImport', V.id)) { toast('Imported'); loadSaves() } },
+  async romRestore(d) { const b = backup(d.i); if (await ask('Restore this backup?', `The save goes back to how it was on ${moment(b.when)}. The current one is backed up first.`, 'Restore')) { await call('romRestore', V.id, b.id); toast('Restored'); loadSaves() } },
   addGames, openDex, closeDex, openLink, closeLink, flip: () => Room.flip(), straight: () => Room.straight(),
   ...netActs, openOnline: () => openLink(true), linkOnline: async () => { await closeLink(); await openLink(true) },
   linkMon: d => pickLink(d), linkGo: () => doTrade(), linkAgain: () => linkAgain(),
@@ -584,20 +611,22 @@ const act = {
   spoilers: () => call('updateGame', V.id, { spoilers: !game().spoilers }),
   async moveIn() { const k = await call('moveGame', V.id); toast(k ? `Copied, but the old folder could not be removed: ${k}` : 'Moved to your library', !!k) },
   pickInstallDir: () => call('pickInstallDir'), openInstallDir: () => call('openInstallDir'),
-  async capture() { if (threeD && S.settings.playIn === 'handheld') return playInside(true); await call('launch', V.id, true); toast('Let the game reach its title screen. Pictures are taken over the first 30 seconds.') },
+  async capture() { if (isRom(game()) || (threeD && S.settings.playIn === 'handheld')) return playInside(true); await call('launch', V.id, true); toast('Let the game reach its title screen. Pictures are taken over the first 30 seconds.') },
   favorite: () => call('updateGame', V.id, { favorite: !game().favorite }),
   gameFolder: () => call('openGameFolder', V.id),
   source: () => call('openSource', V.id),
   browse, shot: d => shot(d.i), addShots: () => call('addShots', V.id),
   async lookupOne() {
-    const r = await call('lookup', [V.id])
-    if (r.found) toast('Found it on Eevee Expo')
-    else toast('No clear match on Eevee Expo. Try "Find its page myself"', true)
+    const id = V.id, r = await lookUp([id])
+    if (r.found) toast('Found it, and read its page')
+    else if (r.failed.length) toast('Its page could not be read just now. "Open web page" shows it in your browser', true)
+    else if (V.page === 'game' && V.id === id) { toast('It is not in the game list yet, so here is a web search'); await browse() }
   },
   async lookupAll() {
-    const r = await call('lookup')
-    if (!r.found && !r.missed.length) return toast('Every game already has a synopsis')
-    await show(`<h2>Found ${plural(r.found, 'game')}</h2>${r.missed.length ? `<p>These had no clear match. Open one and use "Find its page myself".</p><ul>${r.missed.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}<div class="end"><button class="red" value="">Done</button></div>`)
+    const any = S.games.some(g => !g.synopsis)
+    if (!any) return toast('Every game already has a synopsis')
+    const r = await lookUp(), names = ids => ids.map(i => `<li>${esc(S.games.find(g => g.id === i)?.title)}</li>`).join('')
+    await show(`<h2>Found ${plural(r.found, 'game')}</h2>${r.missed.length ? `<p>These are not in the game list yet. Open one and use "Find its page myself", and the shelf remembers the page.</p><ul>${names(r.missed)}</ul>` : ''}${r.failed.length ? `<p>The pages of these could not be read just now:</p><ul>${names(r.failed)}</ul>` : ''}<div class="end"><button class="red" value="">Done</button></div>`)
   },
   pickCover: () => call('pickCover', V.id), clearCover: () => call('clearCover', V.id),
   async remove() { if (await ask('Remove this game from the shelf?', 'The game and its saves stay on your computer.', 'Remove')) { await call('removeGame', V.id); go('shelf') } },
@@ -620,7 +649,7 @@ const act = {
   resetFonts: () => call('resetFonts'), removeFont: d => call('removeFont', S.fonts[d.i].name),
   wall: d => call('settings', { wall: d.wall }),
   dropFolder: d => call('dropFolder', S.folders[d.i]),
-  async rescan() { const n = await call('rescan'); toast(n ? `Added ${plural(n, 'game')}` : 'No new games') },
+  async rescan() { const before = new Set(S.games.map(g => g.id)), n = await call('rescan'); toast(n ? `Added ${plural(n, 'game')}` : 'No new games'); await lookUpNew(before) },
   async copyExe() { await navigator.clipboard.writeText(S.exe); toast('Copied') },
   showExe: () => call('showExe'), fullscreen: () => call('fullscreen'), quit: () => call('quit')
 }
@@ -686,9 +715,9 @@ function move(dx, dy) {
   }
   best?.focus(); best?.scrollIntoView({ block: 'nearest' })
 }
-function back() { if (dlg.open) dlg.close(''); else if (V.dex) closeDex(); else if (V.link) closeLink(); else if (V.page === 'playing') takeCart(); else if (V.page !== 'shelf' && !busy.has('back')) { busy.add('back'); act.back().finally(() => busy.delete('back')) } }
+function back() { if (dlg.open) dlg.close(''); else if (V.dex) closeDex(); else if (V.link) closeLink(); else if (V.page === 'playing') { if (V.view === 'full' && seat?.state === 'on') setPlayView(smaller()); else takeCart() } else if (V.page !== 'shelf' && !busy.has('back')) { busy.add('back'); act.back().finally(() => busy.delete('back')) } }
 addEventListener('keydown', e => {
-  if (e.key === 'F11') { e.preventDefault(); call('fullscreen'); return }
+  if (e.key === 'F11') { e.preventDefault(); if (V.page === 'playing') { if (seat?.state === 'on') act.viewFull() } else call('fullscreen'); return }
   const t = document.activeElement
   if (e.key === 'Escape' && !dlg.open) { back(); return }
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]
@@ -704,6 +733,11 @@ function pad(now) {
   const g = [...navigator.getGamepads()].find(Boolean)
   if (!g) return
   const b = i => g.buttons[i]?.pressed
+  if (seat?.frame && !dlg.open) { // the game has the controller, except for Start and Select held together
+    for (const k in held) held[k] = Infinity
+    if (!(b(8) && b(9))) seat.hold = 0; else if (!seat.hold) seat.hold = now; else if (now - seat.hold > 900) { seat.hold = Infinity; takeCart() }
+    return
+  }
   const hit = (k, on, fn, repeat) => {
     if (!on) { held[k] = 0; return }
     if (!held[k]) { held[k] = now + (repeat ? 380 : Infinity); fn() } else if (now > held[k]) { held[k] = now + 130; fn() }
@@ -720,7 +754,7 @@ function pad(now) {
 requestAnimationFrame(pad)
 
 // Your head moves a little with the pointer, and the box can be turned by hand.
-const share = () => Room.settle(V.page === 'game' ? panel.offsetWidth / innerWidth : 0)
+const share = () => { if (V.page === 'skin') { shownSkin = ''; return showSkin() } return Room.settle(V.page === 'game' ? panel.offsetWidth / innerWidth : 0) }
 addEventListener('pointermove', e => { if (V.page !== 'playing') Room.leanTo(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight * 2 - 1)) })
 shelfEl.addEventListener('pointerover', e => Room.focus(e.target.closest('.slot')?.dataset.id || null))
 shelfEl.addEventListener('focusin', e => { if (e.target.matches('.slot')) Room.focus(e.target.dataset.id, true) })
@@ -734,7 +768,7 @@ stage.addEventListener('pointermove', e => {
   const dx = (e.clientX - grab.x) * 0.0078, dy = (e.clientY - grab.y) * 0.006, dt = Math.max(8, e.timeStamp - grab.t)
   Room.spin(dx, dy); Object.assign(grab, { x: e.clientX, y: e.clientY, t: e.timeStamp, far: grab.far + Math.abs(dx) + Math.abs(dy), vx: dx * 16.7 / dt, vy: dy * 16.7 / dt })
 })
-const letGo = e => { if (!grab) return; Room.hold(false); if (grab.far < 0.04 && e.type === 'pointerup') Room.flip(); else if (!Room.isCalm() && e.timeStamp - grab.t < 80) Room.throw(grab.vx, grab.vy); grab = null; stage.classList.remove('held') }
+const letGo = e => { if (!grab) return; Room.hold(false); if (grab.far < 0.04 && e.type === 'pointerup' && V.page === 'game') Room.flip(); else if (!Room.isCalm() && e.timeStamp - grab.t < 80) Room.throw(grab.vx, grab.vy); grab = null; stage.classList.remove('held') }
 stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercancel', letGo)
 stage.addEventListener('wheel', e => Room.zoom(e.deltaY < 0 ? 1.08 : 1 / 1.08), { passive: true })
 
@@ -746,78 +780,14 @@ app.addEventListener('load', e => {
   if (n > 2 && Math.abs(i.naturalWidth - n * i.naturalHeight) < 2) { i.style.setProperty('--n', n); i.style.setProperty('--t', `${Math.min(6, n * 0.06)}s`); i.classList.add('strip') }
 }, true)
 
-// ---- playing inside the handheld ----------------------------------------------------
-
-let seat = null
-async function playInside(capture) {
-  const id = V.id
-  if (seat) return
-  const mine = seat = { id, state: 'opening' }
-  V.view = 'far'; go('playing')
-  const hurry = () => Room.hurry()
-  playEl.addEventListener('pointerdown', hurry)
-  let started = false
-  try {
-    await Room.play(async () => { const r = await call('launch', id, !!capture, true); started = true; mine.inside = r.inside })
-    if (seat !== mine) return
-    mine.ready = true
-    if (!mine.inside && !mine.gone) mine.found ||= { kind: 'none' }
-    if (mine.gone) await cartOut(); else if (mine.found) await sit(); else drawSeat()
-  } catch (e) { if (!started) await cartOut(); console.warn(e.message) } finally { playEl.removeEventListener('pointerdown', hurry) }
-}
-async function sit() { // the game has a window, so put it on the screen
-  const f = seat.found, turn = seat.turn = (seat.turn || 0) + 1 // a newer call takes over from an older one
-  Room.pause(false)
-  if (f.kind === 'window') {
-    Room.screen('wait', '')
-    const r = await Room.setView(V.view, f.fixed)
-    if (seat?.turn !== turn || seat.leaving) return
-    await call('seatPlace', seat.id, r); seat.state = 'on'; Room.pause(true)
-  } else {
-    seat.state = 'own'; Room.pause(false)
-    Room.screen('wait', f.kind === 'full' ? 'Playing in full screen' : 'Playing in its own window')
-    setTimeout(() => { if (seat?.state === 'own') Room.pause(true) }, 300)
-  }
-  drawSeat()
-}
-async function seatAgain(slow = true) {
-  if (!seat?.ready || !Room.device) return
-  const turn = seat.turn = (seat.turn || 0) + 1
-  Room.pause(false); drawSeat()
-  const r = await Room.setView(V.view, seat.found?.fixed, slow)
-  if (seat?.turn === turn && !seat.leaving && seat.state === 'on') { await call('seatPlace', seat.id, r); Room.pause(true); drawSeat() }
-}
-function drawSeat() {
-  const on = seat?.state === 'on', own = seat?.state === 'own'
-  // The game covers its screen completely, so the buttons stay in the space beside it.
-  const r = on && Room.screenRect(), gap = r ? innerWidth - r.x - r.w : 999
-  setHTML(playEl, seat?.ready ? `<div class="keys glass" ${on && r.y < 90 && gap < 420 ? `style="flex-direction:column;top:auto;bottom:1rem;right:.5rem;width:${Math.max(84, gap - 16)}px;font-size:.9rem"` : ''}>${on && !seat.found.fixed ? `<button data-act="viewClose" data-key="vc">${V.view === 'far' ? 'Bigger screen' : 'Whole handheld'}</button>` : ''}<button data-act="takeCart" data-key="tc">${own ? 'Back to the shelf' : 'Take the cartridge out'}</button></div>` : '')
-}
-async function takeCart() {
-  if (!seat?.ready) return
-  const id = seat.id
-  if (seat.state === 'own' || !game()?.running) { await call('seatLeave', id); return cartOut() }
-  await call('seatFocus', id, true)
-  if (await ask('Take the cartridge out?', 'This closes the game. Anything you have not saved in it is lost.', 'Close the game')) {
-    await call('seatClose', id)
-    setTimeout(async () => { if (seat?.id !== id) return; seat.state = 'own'; await call('seatLeave', id); toast('The game is asking you something in its own window'); cartOut() }, 9000)
-  } else if (seat) await call('seatFocus', id)
-}
-async function cartOut() {
-  if (!seat || seat.leaving) return
-  seat.leaving = true; setHTML(playEl, '')
-  if (dlg.open) dlg.close('')
-  Room.pause(false)
-  await Room.eject()
-  seat = null; go('game'); await share(); app.querySelector('.play')?.focus({ preventScroll: true })
-}
-
 shelf.on(m => {
   if (seat && m.id === seat.id) {
     if (m.type === 'seat') { seat.found = m; if (seat.ready && !seat.leaving) sit() }
     if (m.type === 'closed') { seat.gone = true; if (seat.ready) cartOut() }
   }
   if (m.type === 'state') { S = m.state; refresh() }
+  if (m.type === 'screen' && !m.full && seat?.state === 'on' && V.view === 'full') setPlayView(smaller())
+  if (m.type === 'closing') { if (seat?.frame) seat.leaving = true; (seat?.frame ? unplug(seat) : Promise.resolve()).finally(() => call('quit', true)) }
   if (m.type === 'progress') { const p = $('#progress'); p.hidden = !m.text; p.textContent = m.text || ''
     if (m.cancel) { const b = document.createElement('button'); b.textContent = 'Cancel'; b.onclick = () => call('cancelUnpack'); p.append(b) } }
 })

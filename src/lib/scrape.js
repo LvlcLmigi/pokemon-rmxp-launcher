@@ -4,9 +4,9 @@ function extract() {
   const clean = s => (s || '').replace(/\u00a0/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
   const meta = p => document.querySelector(`meta[property="${p}"],meta[name="${p}"]`)?.content || ''
   const post = document.querySelector(
-    '.message--article .bbWrapper, article.message .bbWrapper, .message-body .bbWrapper, .bbWrapper, .formatted_description, [itemprop="articleBody"], article, main') || document.body
+    '.message--article .bbWrapper, article.message .bbWrapper, .message-body .bbWrapper, .bbWrapper, .mw-parser-output, #main-article, .formatted_description, [itemprop="articleBody"], article, main') || document.body
 
-  const lines = clean(post.innerText).split('\n').map(l => l.trim())
+  const lines = clean(post.innerText.replace(/\[(\d+|edit|[a-z])\]/g, '')).split('\n').map(l => l.trim())
   const label = l => l.replace(/[^\p{L}\p{N}' ]/gu, ' ').replace(/\s+/g, ' ').trim()
   const WANT = /^(the |our |game |main )?(story|synopsis|plot|premise|storyline|introduction|overview|summary|about( the game)?|description)( line| so far| synopsis)?$/i
   const OTHER = /^(the |our |game |main |key |new )*(features?|screenshots?|downloads?|credits?|trailer|changelog|known bugs|bugs|team|staff|media|characters?|gallery|links?|updates?|faq|region|dex|pokedex|wiki|progress|discord|other|installation|version history)( list)?$/i
@@ -27,6 +27,11 @@ function extract() {
   let synopsis = sections[0]?.[1] || paragraphs || clean(meta('og:description') || meta('description'))
   if (synopsis.length > 1500) synopsis = synopsis.slice(0, 1500).replace(/\s+\S*$/, '') + '…'
 
+  // Encyclopedias: the opening paragraphs say what the game is, without captions and notices.
+  if (post.matches('.mw-parser-output')) {
+    const first = [...post.querySelectorAll(':scope > p')].map(p => clean(p.innerText.replace(/\[(\d+|[a-z])\]/g, ''))).filter(t => t.length > 60).slice(0, 2).join('\n\n')
+    if (first) synopsis = first.slice(0, 1500)
+  }
   const seen = new Set()
   const images = []
   const add = (raw, w, h) => {
@@ -39,11 +44,12 @@ function extract() {
     seen.add(u.href)
     images.push({ url: u.href, w: w || 0, h: h || 0 })
   }
-  post.querySelectorAll('img').forEach(i => {
+  const pictures = post.id === 'main-article' ? '.quoteright img' : 'img'
+  post.querySelectorAll(pictures).forEach(i => {
     if (i.closest('.bbCodeBlock--unfurl, .message-signature')) return
     add(i.dataset.url || i.dataset.src || i.currentSrc || i.src, i.naturalWidth, i.naturalHeight)
   })
-  add(meta('og:image'))
+  if (post.id !== 'main-article') add(meta('og:image'))
 
   const title = clean(document.querySelector('.p-title-value, h1.game_title, h1')?.innerText || meta('og:title') || document.title)
   const author = clean(document.querySelector('.p-description .username, .message-name .username, .message-name')?.innerText)

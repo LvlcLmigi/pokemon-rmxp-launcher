@@ -7,7 +7,8 @@ const DEFAULTS = {
   headingFont: 'Fredoka', bodyFont: 'Figtree', textScale: 100,
   wall: 'lagoon', playIn: 'handheld', onLaunch: 'minimize', motion: true, sounds: true, graphics: 'high',
   startFullscreen: false, backupBeforePlay: true, installDir: '', onlineLookup: true,
-  glass: 24, playerName: '', friendsOnline: false
+  glass: 24, playerName: '', friendsOnline: false,
+  volume: 60, fadeButtons: true, view: 'far', matchShape: true, player: {}, skins: []
 }
 
 class Library {
@@ -35,12 +36,13 @@ class Library {
     if (!g) throw new Error('That game is no longer on the shelf')
     return g
   }
-  has(dir) {
-    const k = path.resolve(dir).toLowerCase()
-    return this.data.games.some(g => path.resolve(g.dir).toLowerCase() === k)
+  // A game is its folder, except for a ROM, which is a file that may share its folder.
+  has(found) {
+    const k = path.resolve(found.system ? found.exe : found.dir).toLowerCase()
+    return this.data.games.some(g => !g.system === !found.system && path.resolve(g.system ? g.exe : g.dir).toLowerCase() === k)
   }
   add(found) {
-    if (this.has(found.dir)) return null
+    if (this.has(found)) return null
     const g = {
       id: crypto.randomUUID().slice(0, 8), ...found,
       synopsis: '', developer: '', sourceUrl: '', notes: '', status: '', favorite: false, spoilers: false,

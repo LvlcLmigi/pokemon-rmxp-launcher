@@ -18,6 +18,7 @@ const compile = (dir, title, ...more) => {
   fs.writeFileSync(path.join(dir, 'title.txt'), title)
   fs.copyFileSync(path.join(work, 'appdata/Pokémon Harbor Light/Game.rxdata'), path.join(dir, 'seed.dat'))
 }
+const romFiles = require('./make-roms')(path.join(work, 'roms'))
 compile(moss, 'Pokemon Moss Hollow'); compile(harbor, 'Pokemon Harbor Light', '/define:FIXED')
 const archive = path.join(work, 'Harbor.7z')
 execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
@@ -87,6 +88,11 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     await p.evaluate(() => { act.viewClose() }); await p.waitForTimeout(800)
     const near = await seated('bigger screen'); desktop('playing-close')
     assert.ok(near.now.w > far.now.w * 1.1)
+    await p.evaluate(() => { act.viewFull() }); await p.waitForTimeout(2500)
+    const full = await seated('full screen'); desktop('playing-full')
+    assert.ok(full.now.h > near.now.h); assert.equal(await p.evaluate(() => call('isFullscreen')), true)
+    await p.evaluate(() => { act.viewFull() }); await p.waitForTimeout(2500)
+    await seated('back from full screen'); assert.equal(await p.evaluate(() => call('isFullscreen')), false)
     await p.evaluate(() => { act.takeCart() }); await p.waitForSelector('dialog[open]'); await p.waitForTimeout(600); desktop('asking')
     await p.click('dialog button.red')
     await p.waitForFunction(() => V.page === 'game'); await opened()
@@ -97,6 +103,30 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     assert.ok(g.shots.length >= 1, 'no title screen was captured')
     await p.click('[data-tab=saves]'); await p.waitForSelector('.party'); await shot('saves')
     fs.copyFileSync(g.shots[0], path.join(out, 'captured.png'))
+
+    // ROMs: each kind is added, played on the handheld, and keeps its save.
+    await p.evaluate(() => call('settings', { onlineLookup: false, view: 'far', player: { shell: '#12848c', second: '#1fa6a8', pattern: 'waves', name: 'TEST PLAYER' } }))
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
+    const taking = p.evaluate(l => takeIn(l), romFiles); await p.click('button[value=move]'); await taking
+    assert.equal(await p.evaluate(() => S.games.filter(g => g.system).length), 5); await p.waitForTimeout(500); await shot('roms')
+    const color = async (fx, fy) => { // the middle of the game's screen, as it looks on the page
+      const r = await p.evaluate(() => { const b = document.querySelector('iframe.rom').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } })
+      const png = await p.screenshot({ clip: { x: r.x + r.w * fx, y: r.y + r.h * fy, width: 2, height: 2 } })
+      return app.evaluate(({ nativeImage }, d) => [...nativeImage.createFromBuffer(Buffer.from(d, 'base64')).toBitmap()].slice(0, 3).reverse(), png.toString('base64'))
+    }
+    const near2 = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 40)
+    for (const [name, want] of [['Advance', [0, 255, 0]], ['Dual', [255, 140, 0]], ['Console', [140, 16, 70]], ['Color', null]]) {
+      await p.click(`.slot[aria-label*=${name}]`); await opened(); await p.click('.play')
+      await p.waitForFunction(() => seat?.state === 'on' && !Room.busy); await p.waitForTimeout(5500)
+      const c = await color(0.5, 0.1); console.log(name, c); await shot(`rom-${name}`)
+      if (want) assert.ok(near2(c, want), `${name} shows ${c}`)
+      if (name === 'Dual') assert.ok(near2(await color(0.5, 0.9), [0, 0, 255]))
+      if (name === 'Advance') { await p.evaluate(() => { act.viewFull() }); await p.waitForTimeout(3000); assert.ok(near2(await color(0.5, 0.6), [0, 255, 0])); desktop('rom-full'); await p.keyboard.press('Escape'); await p.waitForTimeout(2500); assert.equal(await p.evaluate(() => V.view), 'far') }
+      await p.keyboard.press('Escape'); await p.click('dialog button.red'); await p.waitForFunction(() => V.page === 'game'); await opened()
+      if (name === 'Advance' || name === 'Color') { await p.click('[data-tab=saves]'); await p.waitForSelector('text=Cartridge save') }
+      await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf' && !Room.busy)
+    }
+    await p.click('[data-key=skins]'); await p.waitForTimeout(1500); await shot('skins')
     assert.deepEqual(errors, [])
     console.log('smoke test passed')
   } catch (e) {

@@ -18,13 +18,15 @@ const gamedata = require('./lib/gamedata')
 const trade = require('./lib/trade')
 const { createHash } = require('crypto')
 const embed = require('./lib/embed')
+const roms = require('./lib/roms')
+const { Catalogue } = require('./lib/catalogue')
 
 if (process.env.SHELF_DATA) app.setPath('userData', process.env.SHELF_DATA)
 if (!app.requestSingleInstanceLock()) app.quit()
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'shelf', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: 'shelf', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }, { scheme: 'emu', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }])
 
-let win, lib
+let win, lib, catalogue
 const running = new Map()
 const PIC = /\.(png|jpe?g|gif|webp|bmp)$/i
 const FONT = /\.(ttf|otf|woff2?)$/i
@@ -41,11 +43,14 @@ const backups = g => path.join(lib.dir, 'backups', g.id)
 const stamp = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 23).replace(/[:.]/g, '-').replace('T', '_')
 const notRunning = g => { if (running.has(g.id)) throw new Error('Close the game first, or it may overwrite the change') }
 
+const SYSTEMS = Object.fromEntries(Object.entries(roms.SYSTEMS).map(([k, { name, short, cart, shape, app: a }]) => [k, { name, short, cart, shape, app: a && { id: a, name: roms.APPS[a].name, site: roms.APPS[a].site } }]))
+const romDir = g => path.join(lib.dir, 'roms', g.id)
+
 function state() {
   return {
     games: lib.data.games.map(g => ({ ...g, running: running.has(g.id), missing: !fss.existsSync(g.exe) })),
     folders: lib.data.folders, fonts: lib.data.fonts, settings: lib.data.settings,
-    installDir: installDir(),
+    installDir: installDir(), systems: SYSTEMS, emulators: lib.data.emulators || {},
     exe: process.env.PORTABLE_EXECUTABLE_FILE || app.getPath('exe'), version: app.getVersion()
   }
 }
@@ -89,6 +94,7 @@ async function addFound(found) {
     const g = lib.add(f)
     if (!g) continue
     n++
+    if (g.system) continue
     const t = await detect.titleArt(g.dir).catch(() => null)
     try { if (t) setArt(g, await storeImage(g, t.data || await fs.readFile(t.path), 'title')) } catch {}
   }
@@ -98,10 +104,10 @@ async function addFound(found) {
 async function scanFolder(dir) {
   send({ type: 'progress', text: 'Looking for games' })
   const found = await detect.scan(dir)
-  const good = found.filter(f => f.essentials)
+  const good = [...found.filter(f => f.essentials), ...await roms.scan(dir)]
   const added = await addFound(good)
   send({ type: 'progress', text: null })
-  return { added, found: good.length, others: found.filter(f => !f.essentials && !lib.has(f.dir)) }
+  return { added, found: good.length, others: found.filter(f => !f.essentials && !lib.has(f)) }
 }
 
 let unpacking = null
@@ -126,6 +132,14 @@ function watchInstallDir() { if (!lib.data.folders.includes(installDir())) lib.d
 
 async function moveIn(g) {
   notRunning(g)
+  if (g.system) {
+    try {
+      if (inside(installDir(), g.exe)) return null
+      const r = await installer.moveFile(g.exe, g.title, installDir(), { discard: f => shell.trashItem(f) })
+      g.exe = r.file; g.dir = path.dirname(r.file); watchInstallDir()
+      return r.kept
+    } finally { commit() }
+  }
   if (inside(g.dir, app.getPath('exe'))) throw new Error('Fangame Shelf itself is inside that folder')
   const old = g.dir
   try {
@@ -152,6 +166,11 @@ async function backup(g, dir, file, kind = 'manual') {
   const old = (await fs.readdir(d)).filter(f => f.includes('__auto__') && f.endsWith(`__${file}`)).sort().slice(0, -10)
   for (const f of old) await fs.rm(path.join(d, f))
 }
+
+const oldSaves = async g => (await fs.readdir(backups(g)).catch(() => [])).map(f => {
+  const m = f.match(/^(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-\d\d-\d+__(\w+)__(.+)$/)
+  return m && { id: f, when: `${m[1]}T${m[2]}:${m[3]}`, kind: m[4], file: m[5] }
+}).filter(Boolean).reverse()
 
 const plain = f => { if (path.basename(f) !== f || !saves.isSave(f)) throw new Error('That is not a save file'); return f }
 
@@ -278,15 +297,18 @@ async function launch(id, capture, inside) {
   const g = lib.game(id)
   if (running.has(id)) throw new Error(`${g.title} is already running`)
   if (!fss.existsSync(g.exe)) throw new Error('The game\'s program is missing. It may have been moved or deleted')
-  const s = lib.data.settings
-  if (s.backupBeforePlay) {
+  const s = lib.data.settings, helper = g.system && roms.SYSTEMS[g.system].app
+  if (g.system && !helper) throw new Error('This ROM plays on the handheld only')
+  const program = helper ? lib.data.emulators?.[helper] : g.exe
+  if (helper && !(program && fss.existsSync(program))) throw new Error(`${roms.SYSTEMS[g.system].name} games need ${roms.APPS[helper].name}. Choose its program on the game's page first`)
+  if (s.backupBeforePlay && !g.system) {
     const dir = await saves.locate(g, roots())
     if (dir) for (const f of await saves.saveFiles(dir)) await backup(g, dir, f.file, 'auto').catch(() => {})
   }
   const before = capture || (!g.art && !g.cover) ? await windowIds().catch(() => null) : null
   inside = !!inside && embed.ready()
   const wins = inside ? embed.handles() : null
-  const child = spawn(g.exe, [], { cwd: g.dir, detached: true, stdio: 'ignore' })
+  const child = spawn(program, helper ? roms.APPS[helper].args(g.exe) : [], { cwd: path.dirname(program), detached: true, stdio: 'ignore' })
   await new Promise((yes, no) => { child.once('spawn', yes); child.once('error', e => no(new Error(`Windows could not start the game (${e.code || e.message})`))) })
   const began = Date.now()
   running.set(id, child)
@@ -304,7 +326,7 @@ async function launch(id, capture, inside) {
     send({ type: 'closed', id })
     if (lib.data.games.includes(g)) {
       g.playSeconds += Math.round((Date.now() - began) / 1000)
-      if (!(await saves.locate(g, roots()))) g.saveDir = await saves.detectWritten(roots(), began).catch(() => null)
+      if (!g.system && !(await saves.locate(g, roots()))) g.saveDir = await saves.detectWritten(roots(), began).catch(() => null)
     }
     commit()
     if ((away || inside) && win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus() }
@@ -312,10 +334,116 @@ async function launch(id, capture, inside) {
   return { inside }
 }
 
+// The page's address is kept either way, so it can be tried again or opened.
+async function readPages(jobs) {
+  try {
+    const failed = await web.read(jobs, j => send({ type: 'progress', text: `Looking up ${lib.data.games.find(g => g.id === j.id)?.title || ''}` }), async (j, page) => {
+      const g = lib.data.games.find(x => x.id === j.id)
+      if (!g) return
+      if (!g.synopsis) g.synopsis = page.synopsis
+      if (!g.developer) g.developer = page.author
+      g.sourceUrl = web.isWeb(page.url) ? page.url : j.urls[0]
+      if (!g.shots.length) for (const i of page.images.slice(0, 6)) try { const d = await web.download(i.url, page.url); g.shots.push(await storeImage(g, d.data, 'web')) } catch {}
+      if (!g.art && !g.cover && g.shots[0]) setArt(g, g.shots[0])
+      commit()
+    })
+    for (const j of failed) { const g = lib.data.games.find(x => x.id === j.id); if (g) g.sourceUrl = j.urls[0] }
+    if (failed.length) commit()
+    return failed.map(j => j.id)
+  } finally { send({ type: 'progress', text: null }) }
+}
+
+// ---- ROMs -----------------------------------------------------------------------
+// The page runs the emulator in a frame of its own; files are only touched here.
+
+const playing = new Map()
+const rom = id => { const g = lib.game(id); if (!g.system) throw new Error('That is not a ROM'); return g }
+async function backupRom(g, kind) {
+  for (const f of await roms.readSaves(romDir(g))) await backup(g, romDir(g), f.ext === 'main' ? 'game.sav' : `game.${f.ext}`, kind)
+}
+const romApi = {
+  async romStart(id) {
+    const g = rom(id), S = roms.SYSTEMS[g.system]
+    if (running.has(id)) throw new Error(`${g.title} is already running`)
+    if (!fss.existsSync(g.exe)) throw new Error('The ROM file is missing. It may have been moved or deleted')
+    if (lib.data.settings.backupBeforePlay) await backupRom(g, 'auto').catch(() => {})
+    running.set(id, 'rom'); playing.set(id, Date.now()); g.lastPlayed = Date.now(); g.sessions++; commit()
+    return { core: S.core, system: g.system, rom: `emu://play/rom/${g.id}/game${path.extname(g.exe).toLowerCase()}`, saves: await roms.readSaves(romDir(g)), state: fss.existsSync(path.join(romDir(g), 'quick.state')) }
+  },
+  async romSave(id, files) { const g = rom(id); if (!playing.has(id)) throw new Error('That game is not running'); await roms.writeSaves(romDir(g), files) },
+  romStop(id) {
+    const g = rom(id), t = playing.get(id)
+    if (t) g.playSeconds += Math.round((Date.now() - t) / 1000)
+    playing.delete(id); if (running.get(id) === 'rom') running.delete(id); commit()
+  },
+  async romKeep(id, data) { const g = rom(id), b = Buffer.from(data); if (b.length > 1e8) throw new Error('That is too large to keep'); await fs.mkdir(romDir(g), { recursive: true }); await writeSave(path.join(romDir(g), 'quick.state'), b) },
+  romKept: id => fs.readFile(path.join(romDir(rom(id)), 'quick.state')).catch(() => null),
+  async romShot(id, data, first) {
+    const g = rom(id), b = Buffer.from(data)
+    if (b.length > 2e7 || flat(nativeImage.createFromBuffer(b))) return false
+    const p = await storeImage(g, b, 'opening'); g.shots.push(p)
+    if (first && !g.art && !g.cover) setArt(g, p)
+    commit(); return true
+  },
+  async romSaves(id) {
+    const g = rom(id), dir = romDir(g), list = []
+    for (const f of await fs.readdir(dir).catch(() => [])) { const st = await fs.stat(path.join(dir, f)); if (/^(game\.[a-z0-9]{1,8}|quick\.state)$/.test(f)) list.push({ file: f, mtime: st.mtimeMs, size: st.size }) }
+    return { rom: true, dir, list, backups: await oldSaves(g) }
+  },
+  async romImport(id) {
+    const g = rom(id); notRunning(g)
+    const r = await dialog.showOpenDialog(win, { title: 'Import a save', properties: ['openFile'], filters: [{ name: 'Save files', extensions: ['sav', 'srm', 'sra', 'eep', 'fla', 'dsv'] }] })
+    if (r.canceled) return false
+    const data = roms.foreign(g.system, path.extname(r.filePaths[0]).slice(1).toLowerCase(), await fs.readFile(r.filePaths[0]))
+    await backupRom(g, 'replaced')
+    await roms.writeSaves(romDir(g), [{ ext: 'main', data }]); return true
+  },
+  async romExport(id) {
+    const g = rom(id), r = await dialog.showSaveDialog(win, { title: 'Export save', defaultPath: path.basename(g.exe, path.extname(g.exe)) + '.sav' })
+    if (!r.canceled) await fs.copyFile(path.join(romDir(g), 'game.sav'), r.filePath)
+    return !r.canceled
+  },
+  async romBackup(id) { await backupRom(rom(id), 'manual') },
+  async romRestore(id, bid) {
+    const g = rom(id); notRunning(g)
+    const f = path.basename(bid) === bid && bid.split('__').slice(2).join('__')
+    if (!f || !/^game\.[a-z0-9]{1,8}$/.test(f)) throw new Error('Unknown backup')
+    await backupRom(g, 'replaced'); await writeSave(path.join(romDir(g), f), await fs.readFile(path.join(backups(g), bid)))
+  },
+  async pickEmulator(which) {
+    const a = Object.hasOwn(roms.APPS, which) && roms.APPS[which]
+    if (!a) throw new Error('Unknown emulator')
+    const r = await dialog.showOpenDialog(win, { title: `Choose ${a.name}'s program`, properties: ['openFile'], filters: process.platform === 'win32' ? [{ name: 'Programs', extensions: ['exe'] }] : [] })
+    if (r.canceled) return false
+    ;(lib.data.emulators ||= {})[which] = r.filePaths[0]; commit(); return true
+  },
+  emulatorSite(which) { if (Object.hasOwn(roms.APPS, which)) shell.openExternal(roms.APPS[which].site) },
+  async pickSkinPicture(kind) {
+    const [f] = await pickPictures(kind === 'logo' ? 'Choose a logo' : 'Choose a picture for the shell')
+    if (!f) return null
+    const d = path.join(lib.dir, 'media', 'player'), data = await fs.readFile(f), ext = imageExt(data)
+    if (!ext) throw new Error('That file is not a picture')
+    await fs.mkdir(d, { recursive: true }); const p = path.join(d, `${kind === 'logo' ? 'logo' : 'shell'}-${Date.now()}${ext}`); await fs.writeFile(p, data); return p
+  }
+}
+
+// ---- how the handheld looks ----------------------------------------------------------
+
+const COLOR = /^#[0-9a-f]{6}$/i, WORD = /^[a-z]{1,12}$/
+function skinOf(o) { // only the parts the page may set, each in the form it should have
+  const s = {}
+  if (!o || typeof o !== 'object') return s
+  for (const k of ['shell', 'second', 'trim', 'key', 'a', 'b', 'ink', 'led']) if (COLOR.test(o[k])) s[k] = o[k]
+  for (const k of ['shape', 'pattern', 'finish', 'button']) if (WORD.test(o[k])) s[k] = o[k]
+  for (const [k, n] of [['name', 28], ['la', 3], ['lb', 3], ['label', 28]]) if (typeof o[k] === 'string') s[k] = [...o[k].replace(/[\p{C}]/gu, '')].slice(0, n).join('')
+  for (const k of ['art', 'logo']) if (typeof o[k] === 'string' && o[k] && inside(path.join(lib.dir, 'media', 'player'), o[k])) s[k] = o[k]
+  return s
+}
+
 // ---- requests from the window ----------------------------------------------
 
 const api = {
-  state,
+  state, ...romApi,
   async addFolder(dir) {
     if (!dir) {
       const r = await dialog.showOpenDialog(win, { title: 'Choose the folder that holds your games', properties: ['openDirectory'] })
@@ -344,15 +472,21 @@ const api = {
     for (const p of paths) {
       const st = await fs.stat(p).catch(() => null)
       if (st?.isFile() && installer.ARCHIVE.test(p)) { out.archives.push(p); continue }
+      if (st?.isFile() && roms.isRom(p)) {
+        const f = await roms.inspect(p).catch(() => null)
+        if (f) out.games.push({ ...f, shelved: lib.has(f), inLibrary: inside(installDir(), f.dir) }); else out.unknown.push(path.basename(p))
+        continue
+      }
       const dir = st?.isDirectory() ? p : /\.exe$/i.test(p) ? path.dirname(p) : null
       const found = dir ? await detect.scan(dir) : []
+      if (st?.isDirectory()) found.push(...(await roms.scan(p)).filter(x => !found.some(f => inside(f.dir, x.exe))))
       if (!found.length) out.unknown.push(path.basename(p))
-      for (const f of found) (f.essentials ? out.games : out.others).push({ ...f, shelved: lib.has(f.dir), inLibrary: inside(installDir(), f.dir) })
+      for (const f of found) (f.essentials ? out.games : out.others).push({ ...f, shelved: lib.has(f), inLibrary: inside(installDir(), f.dir) })
     }
     return out
   },
   async pickArchives() {
-    const r = await dialog.showOpenDialog(win, { title: 'Choose downloaded games', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Archives', extensions: ['zip', 'rar', '7z', '001'] }] })
+    const r = await dialog.showOpenDialog(win, { title: 'Choose downloaded games', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Archives and ROMs', extensions: ['zip', 'rar', '7z', '001', ...Object.values(roms.SYSTEMS).flatMap(s => s.ext)] }] })
     return r.canceled ? [] : r.filePaths
   },
   async pickFolder() {
@@ -361,14 +495,15 @@ const api = {
   },
   installArchive,
   cancelUnpack() { unpacking?.abort() },
-  async addGames(dirs, move) {
+  // Each is a game's folder, or a ROM file.
+  async addGames(places, move) {
     const kept = []
     let n = 0
-    for (const d of dirs) {
-      const f = await detect.inspect(d)
+    for (const d of places) {
+      const f = roms.isRom(d) ? await roms.inspect(d) : await detect.inspect(d)
       if (!f) continue
       n += await addFound([f])
-      const g = lib.data.games.find(x => path.resolve(x.dir) === path.resolve(f.dir))
+      const g = lib.data.games.find(x => path.resolve(x.exe) === path.resolve(f.exe))
       if (move && g) { const k = await moveIn(g); if (k) kept.push(k) }
     }
     commit(); return { added: n, kept }
@@ -545,29 +680,25 @@ const api = {
     }
     commit(); return { failed }
   },
+  // Finds each game in the catalogue and reads its page. Doubtful ones come back as questions.
   async lookup(ids) {
     if (!lib.data.settings.onlineLookup) throw new Error('Online lookup is turned off in Settings')
     const games = (ids || lib.data.games.filter(g => !g.synopsis).map(g => g.id)).map(i => lib.game(i))
-    if (!games.length) return { found: 0, missed: [] }
-    const cacheFile = path.join(lib.dir, 'eevee-expo-index.json')
-    let cache = {}
-    try { cache = JSON.parse(await fs.readFile(cacheFile, 'utf8')) } catch {}
-    let found = 0
-    try {
-      const r = await web.lookup(games, cache, text => send({ type: 'progress', text }), async (g, page) => {
-        if (!g.synopsis) g.synopsis = page.synopsis
-        if (!g.developer) g.developer = page.author
-        g.sourceUrl = page.url
-        for (const i of page.images.slice(0, 6)) {
-          try { const d = await web.download(i.url, page.url); g.shots.push(await storeImage(g, d.data, 'web')) } catch {}
-        }
-        if (!g.art && !g.cover && g.shots[0]) setArt(g, g.shots[0])
-        found++
-        commit()
-      })
-      await fs.writeFile(cacheFile, JSON.stringify(r.index))
-      return { found, missed: r.missed }
-    } finally { send({ type: 'progress', text: null }) }
+    await catalogue.refresh(web.text).catch(() => {})
+    const jobs = [], unsure = [], missed = []
+    for (const g of games) {
+      if (web.isWeb(g.sourceUrl)) { jobs.push({ id: g.id, urls: await catalogue.pages(g.sourceUrl) || [g.sourceUrl] }); continue }
+      const { hit, close } = await catalogue.find(g)
+      if (hit) jobs.push({ id: g.id, urls: await catalogue.pages(hit.u) }); else if (close.length) unsure.push({ id: g.id, title: g.title, close }); else missed.push(g.id)
+    }
+    const failed = await readPages(jobs)
+    return { found: jobs.length - failed.length, unsure, missed, failed }
+  },
+  async lookupPick(id, url) { // an answer to "Is this your game?"
+    lib.game(id)
+    const urls = await catalogue.pages(url)
+    if (!urls) throw new Error('That page is not in the game list')
+    return !(await readPages([{ id, urls }])).length
   },
   openSource(id) { const u = lib.game(id).sourceUrl; if (web.isWeb(u)) shell.openExternal(u) },
 
@@ -584,11 +715,7 @@ const api = {
         list.push({ ...f, info })
       } catch (e) { list.push({ ...f, error: e.message }) }
     }
-    const olds = (await fs.readdir(backups(g)).catch(() => [])).map(f => {
-      const m = f.match(/^(\d{4}-\d\d-\d\d)_(\d\d)-(\d\d)-\d\d-\d+__(\w+)__(.+)$/)
-      return m && { id: f, when: `${m[1]}T${m[2]}:${m[3]}`, kind: m[4], file: m[5] }
-    }).filter(Boolean).reverse()
-    return { dir, list, backups: olds }
+    return { dir, list, backups: await oldSaves(g) }
   },
   async backupSave(id, file) { const g = lib.game(id); await backup(g, await saveContext(g), plain(file)) },
   async restoreSave(id, bid) {
@@ -660,7 +787,8 @@ const api = {
   revealSprite: (id, rel) => shell.showItemInFolder(sprites.resolve(lib.game(id), rel)),
 
   settings(patch) {
-    for (const k of Object.keys(DEFAULTS)) if (k in patch && typeof patch[k] === typeof DEFAULTS[k]) lib.data.settings[k] = k === 'playerName' ? plainName(patch[k]) : patch[k]
+    const as = { playerName: plainName, player: skinOf, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
+    for (const k of Object.keys(DEFAULTS)) if (k in patch && typeof patch[k] === typeof DEFAULTS[k]) lib.data.settings[k] = as[k] ? as[k](patch[k]) : patch[k]
     return commit()
   },
   resetFonts() { for (const k of ['headingFont', 'bodyFont', 'textScale']) lib.data.settings[k] = DEFAULTS[k]; return commit() },
@@ -685,21 +813,22 @@ const api = {
     for (const k of ['headingFont', 'bodyFont']) if (lib.data.settings[k] === name) lib.data.settings[k] = DEFAULTS[k]
     await fs.rm(f.path, { force: true }); commit()
   },
-  fullscreen() { win.setFullScreen(!win.isFullScreen()) },
+  fullscreen(on) { win.setFullScreen(typeof on === 'boolean' ? on : !win.isFullScreen()); return win.isFullScreen() },
+  isFullscreen: () => win.isFullScreen(),
   showExe() { shell.showItemInFolder(state().exe) },
-  quit() { app.quit() }
+  quit(now) { if (now) { playing.clear(); win.destroy() } else win.close() }
 }
 
 // Pictures and fonts may be shown only from the launcher's data or a shelved game.
 function allowed(p) {
   if (inside(lib.dir, p)) return PIC.test(p) || FONT.test(p)
-  return PIC.test(p) && lib.data.games.some(g => inside(path.join(g.dir, 'Graphics'), p))
+  return PIC.test(p) && lib.data.games.some(g => !g.system && inside(path.join(g.dir, 'Graphics'), p))
 }
 
 const ours = url => url.startsWith(pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href)
 
 app.whenReady().then(() => {
-  lib = new Library(app.getPath('userData'))
+  lib = new Library(app.getPath('userData')); catalogue = new Catalogue(lib.dir)
   protocol.handle('shelf', async req => {
     const u = new URL(req.url)
     if (u.host === 'packed') { // a picture inside a packed game
@@ -715,22 +844,38 @@ app.whenReady().then(() => {
       return new Response(r.body, { headers: { 'content-type': r.headers.get('content-type') || 'application/octet-stream', 'access-control-allow-origin': '*' } })
     } catch { return new Response('Missing', { status: 404 }) }
   })
+  protocol.handle('emu', async req => { // the emulator's own files, and the ROM being played
+    const u = new URL(req.url), f = u.host === 'play' && roms.serve(u.pathname, id => (playing.has(id) ? lib.game(id).exe : null))
+    if (!f) return new Response('Missing', { status: 404 })
+    try {
+      const { size } = await fs.stat(f), r = await net.fetch(pathToFileURL(f).href)
+      return new Response(req.method === 'HEAD' ? null : r.body, { headers: { 'content-type': roms.typeOf(f), 'content-length': String(size) } })
+    } catch { return new Response('Missing', { status: 404 }) }
+  })
   ipcMain.handle('shelf', async (e, name, args) => {
     if (!ours(e.senderFrame?.url || '')) return { error: 'Not allowed' }
     if (!Object.hasOwn(api, name)) return { error: 'Unknown request' }
     try { return { value: await api[name](...args) } } catch (err) { console.error(name, err); return { error: err.message } }
   })
-  session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'local-fonts'))
-  session.defaultSession.setPermissionCheckHandler((_w, p) => p === 'local-fonts')
+  const OK = new Set(['local-fonts', 'screen-wake-lock'])
+  session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(OK.has(p)))
+  session.defaultSession.setPermissionCheckHandler((_w, p) => OK.has(p))
   win = new BrowserWindow({
     width: 1280, height: 800, minWidth: 760, minHeight: 520, show: false, title: 'Fangame Shelf',
     autoHideMenuBar: true, backgroundColor: '#0b1416', fullscreen: lib.data.settings.startFullscreen,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, autoplayPolicy: 'no-user-gesture-required' }
   })
   win.removeMenu()
+  for (const e of ['enter-full-screen', 'leave-full-screen']) win.on(e, () => send({ type: 'screen', full: win.isFullScreen() }))
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', e => e.preventDefault())
   win.once('ready-to-show', () => win.show())
+  let leaving = false
+  win.on('close', e => { // a ROM's save is written before the window goes
+    if (!playing.size || leaving) return
+    e.preventDefault(); leaving = true; send({ type: 'closing' })
+    setTimeout(() => { for (const id of [...playing.keys()]) romApi.romStop(id); if (!win.isDestroyed()) win.destroy() }, 5000)
+  })
   win.loadFile(path.join(__dirname, 'ui', 'index.html'))
 })
 if (process.env.SHELF_DATA) global.shelfSeats = seats // lets the smoke test look

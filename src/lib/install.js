@@ -5,6 +5,7 @@ const fss = require('fs')
 const path = require('path')
 const { spawn } = require('child_process')
 const detect = require('./detect')
+const roms = require('./roms')
 const { inside } = require('./library')
 
 const ARCHIVE = /\.(zip|rar|7z)$|\.(zip|7z)\.001$/i
@@ -88,12 +89,13 @@ async function unpack(file, root, { password, onProgress, signal } = {}) {
       if (inner.length !== 1 || !inner[0].isDirectory()) break
       top = path.join(top, inner[0].name)
     }
-    const found = await detect.scan(top)
-    if (!found.length) throw failure('No RPG Maker XP game was found inside that archive')
+    let look = detect.scan, found = await look(top)
+    if (!found.length) found = await (look = roms.scan)(top)
+    if (!found.length) throw failure('No RPG Maker XP game or ROM was found inside that archive')
     const name = found.length === 1 ? found[0].title : path.basename(file).replace(ARCHIVE, '')
     const target = freeName(root, name)
     await rename(top, target)
-    return detect.scan(target)
+    return look(target)
   } finally {
     await fs.rm(stage, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(() => {})
   }
@@ -138,4 +140,20 @@ async function move(dir, title, root, { discard, onProgress, forceCopy } = {}) {
   return { dir: target, kept }
 }
 
-module.exports = { sevenZip, unpack, move, ARCHIVE, clean }
+// A ROM is one file, so it gets a folder of its own to move into.
+async function moveFile(file, title, root, { discard } = {}) {
+  const target = freeName(root, title), to = path.join(target, path.basename(file))
+  await fs.mkdir(target, { recursive: true })
+  try { await rename(file, to); return { file: to, kept: null } } catch (e) {
+    if (e.code !== 'EXDEV') { await fs.rmdir(target).catch(() => {}); throw failure(`The file could not be moved (${e.code}). Close anything that is using it and try again`) }
+  }
+  try {
+    await fs.copyFile(file, to, fss.constants.COPYFILE_EXCL)
+    if ((await fs.stat(to)).size !== (await fs.stat(file)).size) throw failure('The copy did not match the original, so nothing was moved')
+  } catch (e) { await fs.rm(target, { recursive: true, force: true }).catch(() => {}); throw e }
+  let kept = null
+  try { await discard(file) } catch { kept = file }
+  return { file: to, kept }
+}
+
+module.exports = { moveFile, sevenZip, unpack, move, ARCHIVE, clean }

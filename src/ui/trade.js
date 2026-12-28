@@ -19,9 +19,9 @@ const LINK = `<div class="linkup"><svg class="wire" viewBox="0 0 1000 200" prese
 
 async function openLink(net) {
   if (V.link) return
-  const me = game() || S.games.find(g => !g.missing && g.lastPlayed) || S.games.find(g => !g.missing)
-  if (!me) return
-  const others = S.games.filter(g => g.id !== me.id && !g.missing)
+  const me = game() || S.games.find(g => !g.missing && !g.system && g.lastPlayed) || S.games.find(g => !g.missing && !g.system)
+  if (!me) return toast('Trading needs an RPG Maker game on the shelf', true)
+  const others = S.games.filter(g => g.id !== me.id && !g.missing && !g.system)
   L = { a: { id: me.id, box: -1, slot: null }, b: { id: (others.find(g => g.lastPlayed) || others[0] || me).id, box: -1, slot: null }, phase: 'pick', plan: null, net: net === true }
   V.link = true; restRoom(); if (L.net) netStart()
   linkEl.innerHTML = LINK; parts.clear(); linkEl.hidden = false; linkEl.dataset.phase = 'off'
@@ -58,7 +58,7 @@ async function loadLink(k) {
 
 function linkScreen(k) {
   const s = sideOf(k), d = s.data, v = d && linkSave(s)
-  const games = S.games.filter(g => !g.missing)
+  const games = S.games.filter(g => !g.missing && !g.system)
   const top = `<div class="picks-row"><select data-link="game" data-side="${k}" aria-label="Game" data-key="lg${k}">${games.map(g => opt(g.id, g.title, s.id)).join('')}</select>
     ${v ? `<select data-link="file" data-side="${k}" aria-label="Save" data-key="lf${k}">${d.saves.filter(x => !x.error).map(x => opt(x.file, `${x.trainer || 'Save'} (${x.file})`, s.file)).join('')}</select>
     <select data-link="box" data-side="${k}" aria-label="Where" data-key="lb${k}">${opt('-1', 'Party', String(s.box))}${v.boxes.map(b => opt(String(b.index), `${b.name} (${b.mons.length})`, String(s.box))).join('')}</select>` : ''}</div>`

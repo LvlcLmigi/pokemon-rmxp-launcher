@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { THEMES, BOX, CASE, shelfY, setRows, materials, bookcase, room, filler } from './furniture.js'
 import { front, back, strip, plate, sticker, texture } from './paint.js'
-import { handheld, cartridge, opened, SCREEN, BODY } from './handheld.js'
+import { handheld, cartridge, labelSize, opened, SHAPES, PATTERNS, PLAIN } from './handheld.js'
 
 const FOV = 32, TAN = Math.tan(FOV * Math.PI / 360), HOLD = 5.2
 const ease = { out: t => 1 - (1 - t) ** 3, io: t => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2), back: t => 1 + 2.1 * (t - 1) ** 3 + 1.1 * (t - 1) ** 2, line: t => t, in: t => t * t }
@@ -16,7 +16,7 @@ let calm = false, theme = '', dirty = 3, shadows = true, paused = false, quality
 let games = [], cases = 1, look = 0, want = 0, lean = { x: 0, y: 0, tx: 0, ty: 0 }, dolly = 0, blur = 0, dim = 0
 let layout = null, fonts = { head: 'sans-serif', body: 'sans-serif' }
 const boxes = new Map(), tweens = new Set(), pictures = new Map()
-let held = null, focused = null, device = null, view = { w: 1, h: 1 }, panel = 0.42, skip = false
+let held = null, focused = null, device = null, demo = null, view = { w: 1, h: 1 }, panel = 0.42, skip = false
 
 // ---- moving things ----------------------------------------------------------
 
@@ -37,7 +37,7 @@ function picture(url) {
   if (!pictures.has(url)) pictures.set(url, new Promise(done => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => done(i); i.onerror = () => done(null); i.src = url }))
   return pictures.get(url)
 }
-const paintKey = b => JSON.stringify([b.title, b.developer, b.art, b.cover, b.tone, b.synopsis?.slice(0, 600), b.shots?.slice(0, 3), fonts])
+const paintKey = b => JSON.stringify([b.title, b.band, b.developer, b.art, b.cover, b.tone, b.synopsis?.slice(0, 600), b.shots?.slice(0, 3), fonts])
 
 function dress(e) { // paints a box; pictures arrive a moment later
   const b = e.game, key = paintKey(b)
@@ -243,27 +243,27 @@ function sound(kind) {
   if (kind === 'off') tone(420, 0, 0.22, 'triangle', 0.7, 90)
 }
 
-// Where the handheld sits when it faces you. `px` is the wanted screen width in page pixels.
-function facing(px, py) {
-  const D = 4.4, unit = view.h / (2 * D * TAN), s = Math.min(px / SCREEN.w / unit, py / SCREEN.h / unit)
-  return { p: V(0, 0, -D - SCREEN.z * s), r: [0, 0, 0], s }
+// Where the handheld sits when it faces you. `px` and `py` are the wanted screen size in page pixels.
+function facing(px, py, mode) {
+  const D = 4.4, unit = view.h / (2 * D * TAN), { screen: c, body } = device, s = Math.min(px / c.w / unit, py / c.h / unit)
+  const whole = mode === 'far' && body.h * s * unit <= view.h // show all of it if it fits, otherwise centre the screen
+  return { p: V(whole ? 0 : -c.x * s, whole ? 0 : -c.y * s, -D - c.z * s), r: [0, 0, 0], s }
 }
 function sizes(mode, fixed) { // fixed: a game window that cannot be resized, in page pixels
   if (fixed) return [Math.min(fixed.w, view.w), Math.min(fixed.h, view.h)]
-  const w = view.w, h = view.h
-  if (mode === 'close') { // the 200 leaves room beside it for the buttons
-    const k = Math.min((w - 200) / SCREEN.w, h * 0.985 / SCREEN.h); return [k * SCREEN.w, k * SCREEN.h]
-  }
-  const k = Math.min(w * 1.0 / BODY.w, h * 0.9 / BODY.h); return [k * SCREEN.w, k * SCREEN.h]
+  const w = view.w, h = view.h, { screen: c, body } = device
+  const k = mode === 'close' ? Math.min((w - 200) / c.w, h * 0.985 / c.h) : Math.min(w / body.w, h * (body.h > body.w ? 0.97 : 0.9) / body.h) // the 200 leaves room beside it for the buttons
+  return [k * c.w, k * c.h]
 }
 function screenRect() {
-  const v = [[-1, 1], [1, -1]].map(([x, y]) => V(x * SCREEN.w / 2, y * SCREEN.h / 2, SCREEN.z).applyMatrix4(device.group.matrixWorld).project(cam))
-  const x = (v[0].x + 1) / 2 * view.w, y = (1 - v[0].y) / 2 * view.h
-  return { x, y, w: (v[1].x + 1) / 2 * view.w - x, h: (1 - v[1].y) / 2 * view.h - y }
+  const flat = a => { const v = [[-1, 1], [1, -1]].map(([x, y]) => V(a.x + x * a.w / 2, a.y + y * a.h / 2, a.z).applyMatrix4(device.group.matrixWorld).project(cam)), x = (v[0].x + 1) / 2 * view.w, y = (1 - v[0].y) / 2 * view.h; return { x, y, w: (v[1].x + 1) / 2 * view.w - x, h: (1 - v[1].y) / 2 * view.h - y } }
+  return { ...flat(device.screen), holes: device.holes.map(flat) }
 }
 
 // Opens the box, moves the cartridge across and faces the screen. `onInsert` starts the game.
-async function play(onInsert) {
+// Held out below the box, ready for the cartridge. Tall ones sit lower and further off.
+const low = tilt => { const over = Math.max(0, device.body.h - 1.8); return { p: V(0, -0.42 - over * 0.42, -4.8 - over * 0.55), r: [tilt, 0, 0], s: 1 } }
+async function play(onInsert, look = {}) { // look: skin, shape, aspect, both, cart, and addresses for art and logo
   const h = held
   if (!h) return
   h.free = false; skip = false; panel = 0
@@ -271,26 +271,26 @@ async function play(onInsert) {
   await move(g, { p: mid, r: [0.36, -0.32, 0], s: 1 }, 620, 'io')
   g.remove(h.mesh); g.add(hull.group)
   sound('card'); await tween(420, t => hull.open(t), 'back')
-  const b = h.entry.game, [art, cover] = await Promise.all([picture(b.art), picture(b.cover)])
-  const cart = cartridge(sticker(b, art, cover, fonts.head), shade({ h: b.tone.h, s: Math.min(40, b.tone.s) }, 42)); cart.position.set(0, -0.08, 0); cart.scale.setScalar(0.98)
+  const b = h.entry.game, [art, cover, own, logo] = await Promise.all([b.art, b.cover, look.art, look.logo].map(picture))
+  const cart = cartridge(look.cart, sticker(b, art, cover, fonts.head, ...labelSize(look.cart)), shade({ h: b.tone.h, s: Math.min(40, b.tone.s) }, 42)); cart.position.set(0, -0.08, 0); cart.scale.setScalar(0.98)
   g.add(cart); sound('slide')
   await move(cart, { p: V(0, 1.42, 0), r: [0, 0, 0] }, 560, 'out')
-  rig.attach(cart); device = handheld(fonts.head); device.cart = cart; device.hull = hull
+  rig.attach(cart); device = handheld(fonts.head, look.skin, { ...look, art: own, logo }); device.cart = cart; device.hull = hull
   const d = device.group; d.position.set(0.2, -3.6, -4.9); d.rotation.set(0.9, -0.5, 0.35); rig.add(d)
   await Promise.all([
     move(g, { p: V(-4.6, -0.6, -HOLD - 0.6), r: [0.2, -1.2, 0.25] }, 640, 'in'),
     move(cart, { p: V(0, 1.02, -4.75), r: [0.42, Math.PI * 2 - 0.001, 0], s: 0.95 }, 760, 'io'),
-    move(d, { p: V(0, -0.42, -4.8), r: [0.52, 0, 0], s: 1 }, 820, 'out')
+    move(d, low(0.52), 820, 'out')
   ])
   // Down into the slot
-  d.attach(cart); const slot = V(0, BODY.h / 2 - 0.06, -0.05)
-  await move(cart, { p: slot.clone().add(V(0, 0.62, 0)), r: [0, 0, 0], s: 0.95 }, 220, 'io')
+  d.attach(cart); const tall = cart.userData.h / 2, slot = V(0, device.slot - tall * 0.45, -0.05)
+  await move(cart, { p: slot.clone().add(V(0, tall * 1.2, 0)), r: [0, 0, 0], s: 0.95 }, 220, 'io')
   const started = Promise.resolve().then(onInsert)
   started.catch(() => {})
   await move(cart, { p: slot, s: 0.95 }, 230, 'in')
   sound('click')
   await move(d, { p: d.position.clone().add(V(0, -0.06, 0)) }, 70, 'out'); await started
-  const f = facing(...sizes('far'))
+  const f = facing(...sizes('far'), 'far')
   g.visible = false
   await Promise.all([move(d, f, 620, 'io'), tween(500, t => { dim = 0.62 + 0.2 * t }, 'io')])
   sound('boot')
@@ -300,7 +300,7 @@ async function play(onInsert) {
 }
 async function setView(mode, fixed, slow = true) {
   if (!device) return null
-  const f = facing(...sizes(mode, fixed)); device.mode = mode; device.fixed = fixed
+  const f = facing(...sizes(mode, fixed), fixed ? 'far' : mode); device.mode = mode; device.fixed = fixed
   if (slow) await move(device.group, f, 360, 'io'); else { device.group.position.copy(f.p); device.group.rotation.set(0, 0, 0); device.group.scale.setScalar(f.s) }
   aim(); draw(); return screenRect()
 }
@@ -309,16 +309,28 @@ async function eject() { // everything in reverse, a little quicker
   if (!h || !dv) return
   paused = false; dv.show('off'); sound('off'); skip = false
   const d = dv.group, cart = dv.cart, g = h.group
-  await move(d, { p: V(0, -0.42, -4.8), r: [0.5, 0, 0], s: 1 }, 420, 'io')
-  await move(cart, { p: V(0, BODY.h / 2 + 0.75, -0.05) }, 240, 'out'); rig.attach(cart); g.visible = true
+  await move(d, low(0.5), 420, 'io')
+  await move(cart, { p: V(0, dv.slot + 0.75, -0.05) }, 240, 'out'); rig.attach(cart); g.visible = true
   g.position.set(-4, -0.4, -HOLD); g.rotation.set(0.36, -0.9, 0)
   await Promise.all([move(d, { p: V(0.3, -3.8, -4.9), r: [0.9, 0.4, -0.3] }, 420, 'in'), move(g, { p: V(0, -0.25, -HOLD), r: [0.36, -0.32, 0], s: 1 }, 460, 'out'), move(cart, { p: V(0, 1.3, -HOLD - 0.2), r: [0.36, -0.32, 0], s: 0.98 }, 460, 'io')])
   g.attach(cart); await move(cart, { p: V(0, -0.08, 0), r: [0, 0, 0] }, 300, 'in')
   sound('card'); await tween(240, t => dv.hull.open(1 - t), 'io')
-  g.remove(cart, dv.hull.group); g.add(h.mesh); rig.remove(d); device = null
+  g.remove(cart, dv.hull.group); g.add(h.mesh); rig.remove(d); dv.dispose(); device = null
   Object.assign(pose, REST); dim = 0.62
 }
 async function settle(share) { panel = share; if (!held) return; const s = spot(), h = held; h.free = false; await move(h.group, { p: s.p, s: s.s, r: [pose.x, pose.y, 0] }, 380, 'out'); if (held === h && !device) { h.free = true; touched = performance.now() } }
+
+// The handheld by itself, for the page where its skin is made.
+async function showcase(look, share) {
+  const n = showcase.turn = (showcase.turn || 0) + 1, old = demo
+  if (!look) { if (old) { rig.remove(old.group); old.dispose(); demo = null; poke() } return }
+  const [art, logo] = await Promise.all([look.art, look.logo].map(picture))
+  if (n !== showcase.turn) return
+  if (demo) { rig.remove(demo.group); demo.dispose() } else Object.assign(pose, { x: 0.12, y: -0.32, z: 1 })
+  demo = handheld(fonts.head, look.skin, { ...look, art, logo }); demo.show(look.on ? 'boot' : 'off', 0.9, look.text || '')
+  panel = share ?? panel; const h = 2 * HOLD * TAN, w = h * view.w / view.h, free = w * (1 - panel)
+  demo.fit = Math.min(free * 0.84 / demo.body.w, h * 0.8 / demo.body.h); demo.group.position.set(-w / 2 + free / 2, 0, -HOLD); rig.add(demo.group); poke(3)
+}
 
 // ---- drawing -------------------------------------------------------------------------
 
@@ -327,7 +339,7 @@ function draw() {
   R.setRenderTarget(target); R.clear(); R.render(scene, cam); R.setRenderTarget(null)
   quad.material.uniforms.blur.value = blur; quad.material.uniforms.dim.value = dim
   R.autoClear = false; R.clear(); R.render(quad, quadCam)
-  if (held) R.render(hands, cam)
+  if (held || demo) R.render(hands, cam)
 }
 const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
 let last = 0
@@ -349,6 +361,7 @@ function step(ms) {
     if (s) poke()
     held.group.rotation.set(pose.x + s * Math.sin(now / 1900) * 0.035, pose.y + s * Math.sin(now / 2700) * 0.12, 0); held.group.scale.setScalar(spot().s * pose.z)
   }
+  if (demo) { if (goal) { let left = 0; for (const a of ['x', 'y', 'z']) { const d = goal[a] - pose[a]; pose[a] += d * (calm ? 1 : 0.16); left += Math.abs(d) } if (left < 0.002) goal = null; poke() } demo.group.rotation.set(pose.x, pose.y, 0); demo.group.scale.setScalar(demo.fit * pose.z) }
   aim()
 }
 function loop(now) {
@@ -406,13 +419,14 @@ export function init(canvasEl, opts = {}) {
 function enter() { resize(); if (calm) return; dolly = 1; tween(1500, t => { dolly = 1 - t }, 'io') }
 
 export const Room = {
-  init, setGames, resize, enter, focus, goCase, take, putBack, drop, play, setView, eject, settle, rects, screenRect, sounds: true,
+  init, setGames, resize, enter, focus, goCase, take, putBack, drop, play, setView, eject, settle, showcase, SHAPES, PATTERNS, PLAIN, rects, screenRect, sounds: true,
   get cases() { return cases }, get at() { return want }, get busy() { return tweens.size > 0 }, get device() { return !!device },
   caseOf: id => boxes.get(id)?.case ?? 0,
   setCalm(v) { calm = v; if (v) poke() }, isCalm: () => calm,
   hurry() { skip = true; setTimeout(() => { skip = false }, 60) },
   leanTo(x, y) { if (calm) return; lean.tx = x; lean.ty = y; poke() },
   screen(kind, text) { device?.show(kind, 0, text); poke(); if (paused) draw() },
+  press(k, on) { if (!device) return; device.press(k, on); if (paused) draw() },
   pause(v) { paused = v; poke(3) },
   spin(dx, dy) { goal = null; pose.y += dx; pose.x = clamp(pose.x + dy); touched = performance.now(); poke() },
   throw(dx, dy) { vel.y = dx; vel.x = dy; poke() },

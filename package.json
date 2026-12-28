@@ -1,8 +1,8 @@
 {
   "name": "fangame-shelf",
   "productName": "Fangame Shelf",
-  "version": "0.3.0",
-  "description": "A display shelf and launcher for RPG Maker XP Pokemon Essentials games",
+  "version": "0.4.0",
+  "description": "A display shelf and launcher for RPG Maker XP Pokemon Essentials games and ROMs",
   "main": "src/main.js",
   "private": true,
   "author": "LvlcLmigi",
@@ -21,7 +21,8 @@
       "src/**/*",
       "!src/room/**",
       "!src/net/**",
-      "package.json"
+      "package.json",
+      "catalogue/**"
     ],
     "directories": {
       "output": "dist",
@@ -44,10 +45,89 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/emulatorjs/data",
+        "to": "emulator/data",
+        "filter": [
+          "emulator.css",
+          "src/**",
+          "compression/**",
+          "localization/en-US.json"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/emulatorjs/LICENSE",
+        "to": "emulator/LICENSE.txt"
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-gambatte",
+        "to": "emulator/cores",
+        "filter": [
+          "gambatte-wasm.data",
+          "gambatte-legacy-wasm.data"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-gambatte/reports",
+        "to": "emulator/cores",
+        "filter": [
+          "gambatte.json"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-mgba",
+        "to": "emulator/cores",
+        "filter": [
+          "mgba-wasm.data",
+          "mgba-legacy-wasm.data"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-mgba/reports",
+        "to": "emulator/cores",
+        "filter": [
+          "mgba.json"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-melonds",
+        "to": "emulator/cores",
+        "filter": [
+          "melonds-wasm.data",
+          "melonds-legacy-wasm.data"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-melonds/reports",
+        "to": "emulator/cores",
+        "filter": [
+          "melonds.json"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-mupen64plus_next",
+        "to": "emulator/cores",
+        "filter": [
+          "mupen64plus_next-wasm.data",
+          "mupen64plus_next-legacy-wasm.data"
+        ]
+      },
+      {
+        "from": "node_modules/@emulatorjs/core-mupen64plus_next/reports",
+        "to": "emulator/cores",
+        "filter": [
+          "mupen64plus_next.json"
+        ]
       }
     ]
   },
   "devDependencies": {
+    "@emulatorjs/core-gambatte": "4.2.3",
+    "@emulatorjs/core-melonds": "4.2.3",
+    "@emulatorjs/core-mgba": "4.2.3",
+    "@emulatorjs/core-mupen64plus_next": "4.2.3",
+    "@emulatorjs/emulatorjs": "4.2.3",
     "7z-bin": "26.6.1",
     "electron": "45.8.2",
     "electron-builder": "26.18.0",

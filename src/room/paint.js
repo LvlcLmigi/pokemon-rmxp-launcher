@@ -140,7 +140,7 @@ export function front(b, art, whole, font) {
     // the curved band down the right side
     g.fillStyle = mid; g.beginPath(); g.moveTo(W - band - 6, 0); g.quadraticCurveTo(W - band + 48, H / 2, W - band - 6, H); g.lineTo(W, H); g.lineTo(W, 0); g.fill()
     g.strokeStyle = pop; g.lineWidth = 7; g.beginPath(); g.moveTo(W - band - 6, 0); g.quadraticCurveTo(W - band + 48, H / 2, W - band - 6, H); g.stroke()
-    g.save(); g.translate(W - 32, H - 34); g.rotate(-Math.PI / 2); g.fillStyle = '#fff'; g.font = `600 40px ${font}`; g.fillText('RPG MAKER XP', 0, 0, 380); g.restore()
+    g.save(); g.translate(W - 32, H - 34); g.rotate(-Math.PI / 2); g.fillStyle = '#fff'; g.font = `600 40px ${font}`; g.fillText(b.band || 'RPG MAKER XP', 0, 0, 420); g.restore()
     mark(g, W - 48, 58, 30)
     edge(g, W, H)
   })
@@ -186,7 +186,7 @@ export function back(b, shots, font, body) {
     }
     g.globalAlpha = 1
     shots.slice(0, 3).forEach((i, n) => { const x = 584, q = 40 + n * 166; g.fillStyle = '#fff'; g.fillRect(x - 4, q - 4, 220, 158); cover(g, i, x, q, 212, 150) })
-    g.fillStyle = '#ffffff30'; g.fillRect(44, H - 74, shots.length ? 500 : W - 88, 2); g.fillStyle = '#ffffffd0'; g.font = `500 22px ${font}`; g.fillText(b.developer ? `Made by ${b.developer}` : 'Made with RPG Maker XP', 44, H - 56, 500)
+    g.fillStyle = '#ffffff30'; g.fillRect(44, H - 74, shots.length ? 500 : W - 88, 2); g.fillStyle = '#ffffffd0'; g.font = `500 22px ${font}`; g.fillText(b.developer ? `Made by ${b.developer}` : b.kind || 'Made with RPG Maker XP', 44, H - 56, 500)
     edge(g, W, H)
   })
 }
@@ -200,11 +200,16 @@ export function plate(title, font) { // little brass name plate on the shelf edg
   })
 }
 
-export function sticker(b, art, whole, font) { // the cartridge's label
-  return canvas(512, 440, (g, w, h) => {
+export function sticker(b, art, whole, font, W = 512, H = 440) { // the label of a cartridge or disc
+  const disc = W === H
+  return canvas(W, H, (g, w, h) => {
     g.fillStyle = hsl(b.tone.h, b.tone.s, 24); g.fillRect(0, 0, w, h)
-    if (whole || art) cover(g, whole || art, 0, 0, w, whole ? h : 344)
-    if (!whole) { const f = fit(g, splitTitle(b.title)[1], w - 48, 1, 54, font); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f.lines[0], w / 2, art ? 394 : h / 2) }
-    g.strokeStyle = '#ffffff40'; g.lineWidth = 5; g.strokeRect(2.5, 2.5, w - 5, h - 5)
+    const foot = Math.round(h * (disc ? 0.3 : 0.22))
+    if (whole || art) cover(g, whole || art, 0, 0, w, whole || disc ? h : h - foot)
+    if (!whole) {
+      if (disc && art) { g.fillStyle = hsl(b.tone.h, b.tone.s, 14).replace(')', ' / .72)'); g.fillRect(0, h - foot, w, foot) }
+      const f = fit(g, splitTitle(b.title)[1], w * (disc ? 0.62 : 0.9), 1, 54, font); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(f.lines[0], w / 2, disc ? h - foot * 0.66 : art ? h - foot / 2 : h / 2)
+    }
+    if (!disc) { g.strokeStyle = '#ffffff40'; g.lineWidth = 5; g.strokeRect(2.5, 2.5, w - 5, h - 5) }
   })
 }
