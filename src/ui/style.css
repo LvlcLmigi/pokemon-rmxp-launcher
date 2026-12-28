@@ -236,6 +236,13 @@ select option{background:#15181c;color:#f3f1ec}
 .egg{display:block;width:46%;height:60%;margin:20% auto 0;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:radial-gradient(circle at 35% 30%,#fffdf2,#e6dbb4);box-shadow:inset 0 0 0 2px #a8996a}
 .linkbar{display:flex;align-items:center;gap:.7rem;padding:.8rem 1.1rem;max-width:64rem;color:#f3f1ec;transition:opacity .4s}.linkbar p{margin-right:.8rem}.linkbar .no{color:#ffb4a8}.linkbar small{color:#c9ccd0}
 [data-phase=off] .linkbar,[data-phase=fly] .linkbar,[data-phase=join] .linkbar,[data-phase=boot] .linkbar{opacity:0}
+/* trading online */
+#link.apart .plug{transform:translateY(-3rem)!important;opacity:0!important}#link.apart .wire path:first-child{stroke-dashoffset:1800!important}
+.desk{display:grid;gap:.6rem;align-content:start}.desk h3{margin:.5rem 0 0;font:600 1.15rem var(--head),Fredoka,sans-serif}.desk h3:first-child{margin:0}.desk p{margin:0}.desk .cap{font-size:.86rem;color:#40574d}
+#link .screen input:not([type=checkbox]){background:#f6faf2;border:1px solid #8fa891;color:#13251f;padding:.45rem .6rem;width:100%}
+.coderow{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}.coderow input,.coderow code{flex:1 1 8rem}#link code{font:600 1.5rem ui-monospace,Consolas,monospace;letter-spacing:.06em;user-select:text;color:#13251f}#link code.long{font-size:.98rem;letter-spacing:0;overflow-wrap:anywhere}
+.pals{list-style:none;margin:0;padding:0;display:grid;gap:.4rem}.pals li{display:flex;align-items:center;gap:.5rem;padding:.45rem .6rem;background:#f0f6ea;border-radius:.6rem}.pals span{flex:1;min-width:0}.pals b,.pals small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pals small{color:#40574d}
+.dot{flex:none;width:.7rem;height:.7rem;border-radius:50%;background:#a9b5a8}.dot.on{background:#1f9d55}
 .alone{height:100%;display:grid;place-content:center;justify-items:center;gap:.6rem;text-align:center}.alone .frame{width:clamp(9rem,17vw,15rem);margin:0}.alone b{font:600 1.7rem var(--head),Fredoka,sans-serif}
 [data-phase=ball] .alone .frame,[data-phase=send] .alone .frame{transform:scale(0);filter:brightness(0) invert(1);transition:transform .55s cubic-bezier(.6,0,.9,.4),filter .2s}[data-phase=ball] .alone b,[data-phase=send] .alone b{opacity:0}
 [data-phase=land] .alone .frame,[data-phase=evolved] .alone .frame{animation:arrive .8s cubic-bezier(.2,.9,.3,1.2)}@keyframes arrive{0%{transform:scale(0);filter:brightness(0) invert(1)}60%{filter:brightness(0) invert(1)}100%{transform:none;filter:none}}

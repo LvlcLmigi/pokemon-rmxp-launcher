@@ -3,3 +3,4 @@ dist/
 *.log
 smoke/
 src/ui/room.js
+src/ui/net.js

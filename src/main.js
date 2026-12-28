@@ -16,6 +16,7 @@ const installer = require('./lib/install')
 const fusion = require('./lib/fusion')
 const gamedata = require('./lib/gamedata')
 const trade = require('./lib/trade')
+const { createHash } = require('crypto')
 const embed = require('./lib/embed')
 
 if (process.env.SHELF_DATA) app.setPath('userData', process.env.SHELF_DATA)
@@ -204,6 +205,31 @@ async function pastePicture(g, p, from) {
 // ---- trading -----------------------------------------------------------------
 
 async function readDex(g) { return dex.read(g, await saves.locate(g, roots()), originals(g)) }
+const stampOf = buf => createHash('sha256').update(buf).digest('hex')
+const TID = /^[0-9a-f]{32}$/
+const friendCode = c => { if (!/^[0-9A-Za-z]{22}$/.test(c)) throw new Error('That is not a friend code'); return c }
+const plainName = s => String(s ?? '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 24)
+// Kept apart from state(), so the page never shows or passes on the private key by accident.
+const net_ = () => (lib.data.online ||= { key: '', friends: [], done: [], pending: null })
+const pendingFile = tid => path.join(lib.dir, `arriving-${tid}.bin`)
+async function dropPending() {
+  const o = net_(), p = o.pending
+  if (!p) return
+  o.pending = null; lib.save()
+  await fs.rm(pendingFile(p.tid), { force: true })
+}
+
+// The picture this game itself has for a Pokemon.
+async function monPicture(g, art, m) {
+  if (m.egg) return null
+  const h = gamedata.halves(m.species)
+  if (h) return (await fusion.pics(g, h.head, h.body)).pics[0]
+  const e = art.get(m.species) || [...art.values()].find(x => x.internal === m.species)
+  const want = `Front${m.shiny ? ', shiny' : ''}${m.form ? `, form ${m.form}` : ''}`
+  return (e && (e.pics.find(p => p.label.replace(', EBDX', '') === want) || e.pics[e.main])) || null
+}
+const artOf = async g => new Map((await dex.read(g, null, originals(g))).entries.map(e => [e.key, e]))
+
 async function tradeSide(at) {
   const g = lib.game(at.id)
   if (running.has(g.id)) throw new Error(`Close ${g.title} first`)
@@ -385,12 +411,8 @@ const api = {
     for (const f of dir ? await saves.saveFiles(dir) : []) {
       try {
         const v = trade.view(trade.open(await fs.readFile(path.join(dir, f.file))), data)
-        art ||= new Map((await dex.read(g, null, originals(g))).entries.map(e => [e.key, e]))
-        for (const m of [...v.party, ...v.boxes.flatMap(b => b.mons)]) {
-          const h = gamedata.halves(m.species), e = art.get(m.species) || [...art.values()].find(x => x.internal === m.species)
-          const want = `Front${m.shiny ? ', shiny' : ''}${m.form ? `, form ${m.form}` : ''}`
-          m.pic = m.egg ? null : h ? (await fusion.pics(g, h.head, h.body)).pics[0] : e && (e.pics.find(p => p.label.replace(', EBDX', '') === want) || e.pics[e.main]) || null
-        }
+        art ||= await artOf(g)
+        for (const m of [...v.party, ...v.boxes.flatMap(b => b.mons)]) m.pic = await monPicture(g, art, m)
         out.push({ file: f.file, mtime: f.mtime, ...v })
       } catch (e) { out.push({ file: f.file, error: e.message }) }
     }
@@ -415,6 +437,57 @@ const api = {
     const say = ({ name, species, evolvedFrom }) => ({ name, species, evolvedFrom })
     return { toA: say(r.a), toB: say(r.b) }
   },
+
+  // Trading with another computer. The page carries the messages; everything that
+  // reads or writes a save, and every check of what arrived, happens here.
+  online() {
+    const o = net_()
+    return { key: o.key, friends: o.friends, relays: (process.env.SHELF_RELAYS || '').split(',').filter(Boolean), pending: o.pending && { tid: o.pending.tid, who: o.pending.who, name: o.pending.name, title: lib.data.games.find(g => g.id === o.pending.id)?.title || 'a game' } }
+  },
+  onlineKey(key) { if (typeof key !== 'string' || key.length > 1000) throw new Error('That key can\'t be saved'); net_().key = key; lib.save() },
+  friendAdd(code, name) {
+    const o = net_(), old = o.friends.find(f => f.code === friendCode(code))
+    if (old) old.name = plainName(name) || old.name
+    else if (o.friends.length >= 30) throw new Error('The friends list is full. Remove someone first')
+    else o.friends.push({ code, name: plainName(name) || 'Friend' })
+    lib.save(); return o.friends
+  },
+  friendDrop(code) { const o = net_(); o.friends = o.friends.filter(f => f.code !== code); lib.save(); return o.friends },
+  async netOffer(at) { const s = await tradeSide(at); return { wire: trade.describe(s), stamp: stampOf(s.buf) } },
+  async netJudge(at, wire) { return trade.judge(await tradeSide(at), wire) },
+  async netView(id, wire) {
+    const g = lib.game(id), w = trade.accept(wire), data = await gamedata.load(g), m = w.m
+    const there = data && trade.counterpart(m, w.from, data)
+    const v = { species: there, form: m.form, name: m.egg ? 'Egg' : m.sp.name, nickname: m.egg ? null : m.nickname, level: m.level, shiny: m.shiny, egg: m.egg, title: w.title, item: !!m.item }
+    v.pic = there ? await monPicture(g, await artOf(g), v).catch(() => null) : null
+    return v
+  },
+  // The new save is worked out and set aside. Nothing is replaced until netCommit.
+  async netPrepare(tid, at, stamp, wire, who, name) {
+    if (!TID.test(tid)) throw new Error('That trade can\'t be started')
+    if (net_().pending) throw new Error('An earlier trade is still waiting to be finished')
+    const s = await tradeSide(at)
+    if (stampOf(s.buf) !== stamp) throw new Error('The save changed since the Pokémon was offered. Choose it again')
+    const r = trade.receive(s, wire)
+    await fs.writeFile(pendingFile(tid), r.buf)
+    net_().pending = { tid, id: s.g.id, file: path.basename(s.file), stamp, who: friendCode(who), name: plainName(name), say: { name: r.name, species: r.species, evolvedFrom: r.evolvedFrom } }
+    lib.save()
+  },
+  async netCommit(tid) {
+    const o = net_(), p = o.pending
+    if (!p || p.tid !== tid) throw new Error('That trade is no longer waiting')
+    const g = lib.game(p.id)
+    if (running.has(g.id)) throw new Error(`Close ${g.title} first`)
+    const dir = await saveContext(g), file = path.join(dir, plain(p.file))
+    if (stampOf(await fs.readFile(file)) !== p.stamp) throw new Error(`${g.title} was saved again since the trade, so the Pokémon can't be put in`)
+    await backup(g, dir, p.file, 'traded')
+    await writeSave(file, await fs.readFile(pendingFile(tid)))
+    o.done = [...o.done, tid].slice(-200)
+    await dropPending()
+    return p.say
+  },
+  async netDrop(tid) { if (net_().pending?.tid === tid) await dropPending() },
+  netDone: tid => net_().done.includes(tid),
   dropFolder(dir) { lib.data.folders = lib.data.folders.filter(f => f !== dir); commit() },
   updateGame(id, patch) {
     const g = lib.game(id)
@@ -587,7 +660,7 @@ const api = {
   revealSprite: (id, rel) => shell.showItemInFolder(sprites.resolve(lib.game(id), rel)),
 
   settings(patch) {
-    for (const k of Object.keys(DEFAULTS)) if (k in patch && typeof patch[k] === typeof DEFAULTS[k]) lib.data.settings[k] = patch[k]
+    for (const k of Object.keys(DEFAULTS)) if (k in patch && typeof patch[k] === typeof DEFAULTS[k]) lib.data.settings[k] = k === 'playerName' ? plainName(patch[k]) : patch[k]
     return commit()
   },
   resetFonts() { for (const k of ['headingFont', 'bodyFont', 'textScale']) lib.data.settings[k] = DEFAULTS[k]; return commit() },

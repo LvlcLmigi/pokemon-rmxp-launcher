@@ -17,14 +17,16 @@ const LINK = `<div class="linkup"><svg class="wire" viewBox="0 0 1000 200" prese
     <div class="ctl"><i class="dpad"></i><span id="gbp-${k}"></span><i class="ab"><i></i><i></i></i></div></section>`).join('')}
   <i class="parcel one"></i><i class="parcel two"></i></div><div class="linkbar glass" id="linkBar"></div>`
 
-async function openLink() {
+async function openLink(net) {
   if (V.link) return
-  const me = game(), others = S.games.filter(g => g.id !== me.id && !g.missing)
-  L = { a: { id: me.id, box: -1, slot: null }, b: { id: (others.find(g => g.lastPlayed) || others[0] || me).id, box: -1, slot: null }, phase: 'pick', plan: null }
-  V.link = true; restRoom()
+  const me = game() || S.games.find(g => !g.missing && g.lastPlayed) || S.games.find(g => !g.missing)
+  if (!me) return
+  const others = S.games.filter(g => g.id !== me.id && !g.missing)
+  L = { a: { id: me.id, box: -1, slot: null }, b: { id: (others.find(g => g.lastPlayed) || others[0] || me).id, box: -1, slot: null }, phase: 'pick', plan: null, net: net === true }
+  V.link = true; restRoom(); if (L.net) netStart()
   linkEl.innerHTML = LINK; parts.clear(); linkEl.hidden = false; linkEl.dataset.phase = 'off'
   render()
-  const calm = Room.isCalm(), loading = Promise.all([loadLink('a'), loadLink('b')])
+  const calm = Room.isCalm(), loading = Promise.all([loadLink('a'), L.net ? null : loadLink('b')])
   loading.catch(() => {})
   linkEl.getBoundingClientRect()
   if (!calm) { linkEl.dataset.phase = 'fly'; await pause(750); if (!V.link) return; linkEl.dataset.phase = 'join'; await pause(520); if (!V.link) return; linkEl.dataset.phase = 'boot'; await Promise.all([pause(750), loading.catch(() => {})]) } else await loading.catch(() => {})
@@ -34,12 +36,13 @@ async function openLink() {
 }
 async function closeLink() {
   if (!V.link || L.busy) return
+  if (L.net) netStop()
   V.link = false; Room.pause(false)
   if (!Room.isCalm()) { linkEl.dataset.phase = 'off'; await pause(600) }
   if (V.link) return
   linkEl.hidden = true; linkEl.innerHTML = ''; L = null; parts.clear(); render()
   if (V.tab === 'saves') loadSaves()
-  $('[data-key=linkbtn]')?.focus({ preventScroll: true })
+  $('[data-key=linkbtn],[data-key=net]')?.focus({ preventScroll: true })
 }
 async function loadLink(k) {
   const s = sideOf(k), id = s.id
@@ -69,7 +72,7 @@ function linkText() {
   const called = m => esc(m.nickname || m.name)
   if (L.done) return `<p><b>${esc(L.done)}</b></p><button class="red" data-act="linkAgain" data-key="la">Trade again</button><button data-act="closeLink" data-key="lc">Finish</button>`
   if (L.busy) return '<p>Trading. Keep both handhelds switched on.</p>'
-  if (!a || !b) return `<p>${a || b ? 'Now choose one on the other handheld.' : 'Choose a Pokémon on each handheld.'}</p><button data-act="closeLink" data-key="lc">Close</button>`
+  if (!a || !b) return `<p>${a || b ? 'Now choose one on the other handheld.' : 'Choose a Pokémon on each handheld.'}</p><button data-act="linkOnline" data-key="lo">Trade online instead</button><button data-act="closeLink" data-key="lc">Close</button>`
   if (!P) return '<p>Checking both games</p><button data-act="closeLink" data-key="lc">Close</button>'
   const bad = [...new Set([P.error, P.go?.reason, P.come?.reason].filter(Boolean))]
   if (bad.length) return `<p class="no">${bad.map(esc).join('. ')}.</p><button data-act="closeLink" data-key="lc">Close</button>`
@@ -78,6 +81,7 @@ function linkText() {
 }
 function drawLink() {
   if (!V.link || !L || !$('#gbs-a')) return
+  if (L.net) return drawNet()
   for (const k of ['a', 'b']) {
     const s = sideOf(k), v = linkSave(s)
     setHTML($(`#gbs-${k}`), L.stageView ? `<div class="alone">${L.stageView[k]}</div>` : linkScreen(k))
@@ -87,6 +91,7 @@ function drawLink() {
 }
 const at = s => ({ id: s.id, file: s.file, box: s.box, slot: s.slot })
 async function replan() {
+  if (L.net) return offerMine()
   L.plan = null; drawLink()
   if (!linkMon(L.a) || !linkMon(L.b)) return
   const mark = L.mark = {}
@@ -100,7 +105,7 @@ function pickLink(d) {
 }
 function changeLink(t) {
   const s = sideOf(t.dataset.side)
-  if (L.busy || L.done) return drawLink()
+  if (L.busy || L.done) { parts.delete('gbs-a'); return drawLink() }
   s.slot = null
   if (t.dataset.link === 'game') { s.id = t.value; s.file = null; s.box = -1; loadLink(t.dataset.side) }
   if (t.dataset.link === 'file') { s.file = t.value; s.box = -1 }
@@ -138,4 +143,4 @@ async function doTrade() {
   L.busy = false; linkEl.dataset.phase = 'on'; drawLink()
   linkEl.querySelector('[data-act=linkAgain]')?.focus({ preventScroll: true })
 }
-function linkAgain() { Object.assign(L, { done: null, stageView: null, plan: null }); L.a.slot = L.b.slot = null; drawLink() }
+function linkAgain() { Object.assign(L, { done: null, stageView: null, plan: null }); L.a.slot = L.b.slot = null; if (L.net) offerMine(); drawLink() }

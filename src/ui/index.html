@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' shelf: https: http:; font-src 'self' shelf:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' shelf: wss: ws://127.0.0.1:*; img-src 'self' shelf: https: http:; font-src 'self' shelf:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
 <title>Fangame Shelf</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -20,7 +20,9 @@
 <div id="toast" role="status" hidden></div>
 <dialog id="dialog"></dialog>
 <script src="room.js"></script>
+<script src="net.js"></script>
 <script src="trade.js"></script>
+<script src="online.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

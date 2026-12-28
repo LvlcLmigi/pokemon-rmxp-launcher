@@ -109,6 +109,7 @@ function shelfPage() {
     <input id="q" type="search" placeholder="Search" aria-label="Search games" value="${esc(V.q)}" data-key="q">
     <select id="only" aria-label="Show" data-key="only">${opt('', 'All games', V.only)}${opt('fav', 'Favorites', V.only)}${STATUS.slice(1).map(s => opt(s, s, V.only)).join('')}</select>
     <select id="sort" aria-label="Sort" data-key="sort">${opt('recent', 'Last played', V.sort)}${opt('name', 'Name', V.sort)}${opt('time', 'Time played', V.sort)}${opt('added', 'Newest here', V.sort)}</select>
+    <button data-act="openOnline" data-key="net">Trade online</button>
     <button data-act="lookupAll" data-key="lk">Find info</button>
     <button data-act="addGames" data-key="add">Add games</button>` : ''}
     <button data-act="settings" data-key="set">Settings</button></div>
@@ -386,7 +387,7 @@ function render() {
   setHTML(stage, g ? stagePage(g) : '')
   if (V.page === 'game' || V.page === 'settings') setHTML(panel, g ? gamePage(g) : settingsPage())
   app.dataset.page = V.page
-  shelfEl.inert = V.page !== 'shelf'; panel.inert = !['game', 'settings'].includes(V.page) || V.dex || V.link; stage.inert = V.page !== 'game' || V.dex || V.link
+  shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !['game', 'settings'].includes(V.page) || V.dex || V.link; stage.inert = V.page !== 'game' || V.dex || V.link
   drawDex(); drawLink()
 }
 
@@ -557,6 +558,7 @@ const act = {
   play: () => (threeD && S.settings.playIn === 'handheld' ? playInside() : call('launch', V.id)),
   viewClose() { V.view = V.view === 'far' ? 'close' : 'far'; return seatAgain() }, takeCart,
   addGames, openDex, closeDex, openLink, closeLink, flip: () => Room.flip(), straight: () => Room.straight(),
+  ...netActs, openOnline: () => openLink(true), linkOnline: async () => { await closeLink(); await openLink(true) },
   linkMon: d => pickLink(d), linkGo: () => doTrade(), linkAgain: () => linkAgain(),
   fuseMode() { V.fuse = V.fuse ? null : { slot: 'head' }; if (V.fuse && V.dexSel != null && byNum(dexData.entries[V.dexSel].num)?.num <= dexData.fusion.max) Object.assign(V.fuse, { head: dexData.entries[V.dexSel].num, slot: 'body' }); drawDex() },
   fuseSlot(d) { V.fuse.slot = d.slot; drawDex() },
@@ -630,6 +632,7 @@ app.addEventListener('click', async e => {
   try { await act[b.dataset.act]({ ...b.dataset }) } catch (err) { console.warn(err.message) } finally { busy.delete(b.dataset.act) }
 })
 app.addEventListener('input', e => {
+  if (e.target.dataset.net && e.target.type !== 'checkbox') return netInput(e.target)
   if (e.target.id === 'q') { V.q = e.target.value; $('.wall').innerHTML = rows(); parts.delete('shelf'); furnish(); if (threeD) placeSlots(Room.rects()) }
   if (e.target.id === 'dexFind') { V.dexFind = e.target.value; setHTML($('#dexGrid'), dexGrid(game())) }
   if (e.target.id === 'find') { V.find = e.target.value; V.limit = 120; render() }
@@ -638,6 +641,7 @@ app.addEventListener('input', e => {
 app.addEventListener('change', e => {
   const t = e.target
   if (t.dataset.link) return changeLink(t)
+  if (t.dataset.net) return netChange(t).catch(() => {})
   if (['sort', 'only', 'dexShow', 'dexSave'].includes(t.id)) { V[t.id] = t.value; render() }
   if (t.dataset.set === 'graphics') toast('The new graphics setting is used the next time the shelf opens')
   if (t.dataset.set) call('settings', { [t.dataset.set]: t.type === 'checkbox' ? t.checked : t.dataset.set === 'textScale' ? Number(t.value) : t.value }).catch(() => {})
@@ -821,4 +825,5 @@ call('state').then(async s => {
   threeD = Room.init($('#room canvas'), { quality: s.settings.graphics, onLost: () => location.reload() })
   await Promise.all([document.fonts.load('600 20px Fredoka'), document.fonts.load('400 20px Figtree')]).catch(() => {})
   render(); if (threeD) Room.enter()
+  if (s.settings.friendsOnline) netReady().then(friendLines).catch(() => {})
 })

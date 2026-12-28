@@ -271,10 +271,18 @@ function plan(a, b) {
   if (!x || !y) throw new Error('That Pokémon is no longer there')
   const mx = read(x.node, a.data), my = read(y.node, b.data)
   const go = check(mx, a.data, b.data, b.title), come = check(my, b.data, a.data, a.title)
-  const strands = (s, box, slot, arriving) => box < 0 && arriving.egg && !M.list(s.party).some((n, i) => i !== slot && n.t === 'o' && !((M.num(M.iv(n, '@steps_to_hatch')) ?? M.num(M.iv(n, '@eggsteps'))) > 0))
   if (come.ok && strands(a.save, a.box, a.slot, my)) Object.assign(come, { ok: false, reason: 'The party would be left with only an Egg' })
   if (go.ok && strands(b.save, b.box, b.slot, mx)) Object.assign(go, { ok: false, reason: 'The party would be left with only an Egg' })
   return { x, y, mx, my, go, come }
+}
+
+function place(side, spotIn, r, egg) {
+  spotIn.list.v[side.slot] = r.node
+  if (!egg) for (const k of r.seen) register(side.save, side.data, k)
+  const buf = M.writeAll(side.save.roots)
+  const again = read(spot(open(buf), side.box, side.slot).node, side.data) // the new file must read back
+  if (again.id !== r.id) throw new Error('The trade could not be written safely, so nothing was changed')
+  return { buf, name: egg ? 'Egg' : r.sp.name, species: r.id, evolvedFrom: egg ? null : r.evolvedFrom?.name || null }
 }
 
 function swap(a, b) {
@@ -282,15 +290,85 @@ function swap(a, b) {
   if (!p.go.ok || !p.come.ok) throw new Error(p.go.reason || p.come.reason)
   const toB = build({ n: p.x.node, m: p.mx, id: p.go.id, shape: p.y.node, other: p.my, from: a.data, to: b.data, save: b.save, fromTitle: a.title })
   const toA = build({ n: p.y.node, m: p.my, id: p.come.id, shape: p.x.node, other: p.mx, from: b.data, to: a.data, save: a.save, fromTitle: b.title })
-  const done = (side, spotIn, r, egg) => {
-    spotIn.list.v[side.slot] = r.node
-    if (!egg) for (const k of r.seen) register(side.save, side.data, k)
-    const buf = M.writeAll(side.save.roots)
-    const again = read(spot(open(buf), side.box, side.slot).node, side.data) // the new file must read back
-    if (again.id !== r.id) throw new Error('The trade could not be written safely, so nothing was changed')
-    return { buf, name: egg ? 'Egg' : r.sp.name, species: r.id, evolvedFrom: egg ? null : r.evolvedFrom?.name || null }
-  }
-  return { a: done(a, p.x, toA, p.my.egg), b: done(b, p.y, toB, p.mx.egg) }
+  return { a: place(a, p.x, toA, p.my.egg), b: place(b, p.y, toB, p.mx.egg) }
 }
 
-module.exports = { open, view, read, check, plan, swap, spot }
+// ---- trading with someone else's computer ---------------------------------------
+// Only plain facts about a Pokemon cross the line, never pieces of a save. The
+// receiving side checks every one of them and builds the Pokemon itself.
+
+const WORD = /^[A-Za-z0-9_]{1,40}$/
+const label = (s, max) => String(s ?? '').normalize('NFC').replace(/[\p{C}\\<>]/gu, '').trim().slice(0, max)
+const whole = (n, lo, hi, or) => (Number.isInteger(n) && n >= lo && n <= hi ? n : or)
+
+// What to tell the other player about the Pokemon on offer.
+function describe(side) {
+  const x = spot(side.save, side.box, side.slot)
+  if (!x) throw new Error('That Pokémon is no longer there')
+  const m = read(x.node, side.data), d = side.data, what = m.sp?.name || nice(m.id || 'This Pokémon')
+  if (!m.sp) throw new Error('The launcher can\'t tell which Pokémon this is')
+  if (m.shadow) throw new Error('Shadow Pokémon can\'t be traded')
+  if (m.fused) throw new Error(`${what} has another Pokémon joined to it. Separate them in the game first`)
+  if (!m.level || m.level > 100) throw new Error(`${what}'s level can't be carried over`)
+  const h = d.fusion && D.halves(m.id), half = n => d.fusion.byNum.get(n)?.id
+  if (h && (!half(h.body) || !half(h.head))) throw new Error(`${what} can't be described to another game`)
+  const { sp, ...rest } = m
+  return {
+    ...rest, kind: d.kind, name: sp.name, growth: sp.growth, halves: h ? [half(h.body), half(h.head)] : null,
+    ownForm: !!m.form && d.species.has(`${m.id}_${m.form}`), itemName: m.item && (d.items.get(m.item)?.name || null),
+    moves: m.moves.map(v => ({ ...v, name: d.moves.get(v.id)?.name || null })),
+    happiness: M.num(x.node.ivars['@happiness']) ?? 70, title: side.title
+  }
+}
+
+// Turns what arrived into something safe, or throws.
+function accept(w) {
+  const bad = () => { throw new Error('The other player\'s Pokémon could not be read') }
+  if (!w || typeof w !== 'object' || Array.isArray(w)) bad()
+  const word = v => (typeof v === 'string' && WORD.test(v) ? v : null)
+  const id = word(w.id), level = whole(w.level, 1, 100, 0)
+  if (!id || !level || !['new', 'old'].includes(w.kind) || !D.GROWTH.includes(w.growth) || !label(w.name, 30)) bad()
+  const pair = Array.isArray(w.halves) ? w.halves.slice(0, 2).map(word) : null
+  if (pair && (pair.length < 2 || pair.includes(null))) bad()
+  if (!!pair !== !!D.halves(id)) bad()
+  const six = (o, max) => Object.fromEntries(D.STATS.map(s => [s, whole(o?.[s], 0, max, 0)]))
+  const ev = six(w.ev, 252)
+  if (Object.values(ev).reduce((a, b) => a + b, 0) > 510) for (const s of D.STATS) ev[s] = 0
+  const nature = v => (D.NATURES.includes(v) ? v : null)
+  const moves = (Array.isArray(w.moves) ? w.moves : []).slice(0, 4).filter(x => word(x?.id)).map(x => ({ id: x.id, name: label(x.name, 30) || null, pp: whole(x.pp, 0, 99, 0), up: whole(x.up, 0, 3, 0) }))
+  const egg = w.egg === true, floor = D.expAt(w.growth, level), next = D.expAt(w.growth, Math.min(100, level + 1))
+  const m = {
+    id, level, form: whole(w.form, 0, 999, 0), pid: whole(w.pid, 0, 0xffffffff, 0), exp: whole(w.exp, floor, next, floor),
+    gender: whole(w.gender, 0, 2, null), shiny: w.shiny === true, egg, steps: egg ? whole(w.steps, 1, 100000, 5000) : 0,
+    ot: { id: whole(w.ot?.id, 0, 0xffffffff, 0), name: label(w.ot?.name, 16), gender: whole(w.ot?.gender, 0, 2, 2), language: whole(w.ot?.language, 0, 20, 2) },
+    nature: nature(w.nature) || 'HARDY', natureForStats: nature(w.natureForStats), ability: whole(w.ability, 0, 5, 0), abilityId: word(w.abilityId),
+    nickname: label(w.nickname, 16) || null, item: word(w.item), ball: word(w.ball) || 'POKEBALL', moves,
+    iv: six(w.iv, 31), ev, maxed: Array.isArray(w.maxed) ? D.STATS.filter(s => w.maxed.includes(s)) : [], fused: false, shadow: false, mail: w.mail === true,
+    sp: { name: label(w.name, 30), growth: w.growth }
+  }
+  // Just enough of the other game to answer the questions a trade asks of it
+  const h = D.halves(id)
+  const from = {
+    kind: w.kind, items: new Map(m.item ? [[m.item, { name: label(w.itemName, 30) }]] : []), moves: new Map(moves.map(x => [x.id, { name: x.name }])),
+    species: new Set(w.ownForm === true ? [`${id}_${m.form}`] : []), fusion: h ? { byNum: new Map([[h.body, { id: pair[0] }], [h.head, { id: pair[1] }]]) } : null
+  }
+  return { m, from, title: label(w.title, 60) || 'Another game', node: { t: 'o', ivars: { '@happiness': make.int(whole(w.happiness, 0, 255, 70)) } } }
+}
+
+const strands = (s, box, slot, arriving) => box < 0 && arriving.egg && !M.list(s.party).some((n, i) => i !== slot && n.t === 'o' && !((M.num(M.iv(n, '@steps_to_hatch')) ?? M.num(M.iv(n, '@eggsteps'))) > 0))
+
+// Can what they offer come into this save, in place of the one chosen here?
+function judge(side, wire) {
+  const w = accept(wire), r = check(w.m, w.from, side.data, side.title)
+  if (r.ok && strands(side.save, side.box, side.slot, w.m)) return { ok: false, reason: 'The party would be left with only an Egg' }
+  return r
+}
+function receive(side, wire) {
+  const w = accept(wire), v = judge(side, wire), x = spot(side.save, side.box, side.slot)
+  if (!v.ok) throw new Error(v.reason)
+  if (!x) throw new Error('That Pokémon is no longer there')
+  const r = build({ n: w.node, m: w.m, id: v.id, shape: x.node, other: read(x.node, side.data), from: w.from, to: side.data, save: side.save, fromTitle: w.title })
+  return place(side, x, r, w.m.egg)
+}
+
+module.exports = { counterpart, describe, accept, judge, receive, open, view, read, check, plan, swap, spot }
