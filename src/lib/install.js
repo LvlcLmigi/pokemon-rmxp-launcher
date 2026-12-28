@@ -138,4 +138,4 @@ async function move(dir, title, root, { discard, onProgress, forceCopy } = {}) {
   return { dir: target, kept }
 }
 
-module.exports = { unpack, move, ARCHIVE, clean }
+module.exports = { sevenZip, unpack, move, ARCHIVE, clean }

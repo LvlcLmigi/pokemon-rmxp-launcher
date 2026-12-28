@@ -126,14 +126,14 @@ function rar(files) {
   return Buffer.concat(out)
 }
 const tree = d => fs.readdirSync(d, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => path.relative(d, path.join(e.parentPath, e.name))).sort()
-const seven = (...a) => execFileSync(path.join(__dirname, '../node_modules/7z-bin/bin/linux/x64/7zz'), a, { stdio: 'ignore' })
-fs.chmodSync(path.join(__dirname, '../node_modules/7z-bin/bin/linux/x64/7zz'), 0o755)
+const seven = (...a) => execFileSync(installer.sevenZip(), a, { stdio: 'ignore' })
+fs.chmodSync(installer.sevenZip(), 0o755)
 
 for (const type of ['zip', '7z', 'rar']) {
   test(`installs a game from .${type}`, async () => {
     const src = path.join(root, 'games/Harbor Light')
     const file = path.join(root, `Harbor download.${type}`)
-    if (type === 'rar') fs.writeFileSync(file, rar(tree(src).map(f => [`wrap/Harbor/${f}`, fs.readFileSync(path.join(src, f))])))
+    if (type === 'rar') fs.writeFileSync(file, rar(tree(src).map(f => [`wrap/Harbor/${f.replaceAll('\\', '/')}`, fs.readFileSync(path.join(src, f))])))
     else seven('a', file, src)
     const lib = path.join(root, 'lib-' + type)
     const [g, ...more] = await installer.unpack(file, lib)

@@ -15,7 +15,7 @@ class Reader {
     return this.b[this.p++]
   }
   int() {
-    const c = this.b.readInt8(this.p++)
+    const c = (this.byte() << 24) >> 24
     if (c === 0) return 0
     if (c > 4) return c - 5
     if (c < -4) return c + 5

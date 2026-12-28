@@ -110,6 +110,10 @@ function rows() {
     out += `<div class="row">${list.slice(i, i + n).map(g => `<button class="slot ${g.missing ? 'gone' : ''}" data-act="open" data-id="${g.id}" data-key="g${g.id}" aria-label="${esc(g.title)}">${
       g.running ? '<span class="tag">Playing now</span>' : g.missing ? '<span class="tag">Missing</span>' : g.favorite ? '<span class="tag fav">Favorite</span>' : ''}${cube(g)}<span class="plate">${esc(g.title)}</span></button>`).join('')}</div>`
   }
+  // Empty boards below, so the wall never looks unfinished.
+  const [, ar, , ] = SHAPES[S.settings.boxShape] || SHAPES.tall
+  const high = w / (ar.split('/')[0] / ar.split('/')[1]) + 5.2 * rem
+  for (let i = Math.ceil(list.length / n); i * high < innerHeight - 15 * rem; i++) out += `<div class="row bare" style="height:${(high - 3.1 * rem).toFixed(0)}px"></div>`
   return out
 }
 

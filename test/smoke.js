@@ -1,0 +1,61 @@
+'use strict'
+// Drives the packaged app on Windows: install, Pokedex, play, capture, save detection.
+const { _electron } = require('playwright-core')
+const assert = require('node:assert/strict')
+const fs = require('fs')
+const path = require('path')
+const { execFileSync } = require('child_process')
+const installer = require('../src/lib/install')
+
+const out = path.resolve('smoke'), work = path.join(out, 'work')
+fs.rmSync(out, { recursive: true, force: true })
+fs.mkdirSync(work, { recursive: true })
+execFileSync('ruby', [path.join(__dirname, 'make-games.rb'), work])
+const moss = path.join(work, 'games/Moss Hollow')
+fs.rmSync(path.join(moss, 'Game.exe'))
+execFileSync(path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'), ['/nologo', '/target:winexe', `/out:${path.join(moss, 'Game.exe')}`, path.join(__dirname, 'Game.cs')], { stdio: 'inherit' })
+fs.copyFileSync(path.join(work, 'appdata/Pokémon Harbor Light/Game.rxdata'), path.join(moss, 'seed.dat'))
+const archive = path.join(work, 'Harbor.7z')
+execFileSync(installer.sevenZip(), ['a', archive, path.join(work, 'games/Harbor Light')], { stdio: 'ignore' })
+
+;(async () => {
+  const app = await _electron.launch({ executablePath: path.resolve('dist/win-unpacked/Fangame Shelf.exe'), env: { ...process.env, SHELF_DATA: path.join(work, 'data') } })
+  const p = await app.firstWindow()
+  p.setDefaultTimeout(20000)
+  const errors = []
+  p.on('pageerror', e => errors.push(e.message))
+  const shot = n => p.screenshot({ path: path.join(out, `${n}.png`) })
+  try {
+    await p.waitForSelector('.empty')
+    const lib = path.join(work, 'library')
+    await app.evaluate(({ dialog }, dir) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] }) }, lib)
+    await p.evaluate(() => call('pickInstallDir'))
+    await p.evaluate(f => takeIn([f]), archive)
+    assert.equal(await p.evaluate(() => S.games[0].dir), path.join(lib, 'Pokémon Harbor Light'))
+    const adding = p.evaluate(f => takeIn([f]), moss)
+    await p.click('button[value=move]'); await adding
+    assert.equal(fs.existsSync(moss), false)
+    await p.waitForTimeout(600); await shot('shelf')
+
+    await p.click('.slot[aria-label*=Harbor]'); await p.waitForTimeout(1200); await shot('box')
+    await p.click('[data-act=openDex]'); await p.waitForSelector('#dex[data-phase=on]'); await p.waitForTimeout(500)
+    assert.equal(await p.locator('.mono').count(), 26)
+    await shot('pokedex')
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => document.querySelector('#dex').hidden)
+    await p.keyboard.press('Escape'); await p.waitForTimeout(900)
+
+    await p.click('.slot[aria-label*=Moss]'); await p.waitForTimeout(1200)
+    await p.evaluate(() => call('settings', { onLaunch: 'stay' }))
+    await p.click('[data-act=capture]')
+    await p.waitForTimeout(15000)
+    const g = await p.evaluate(() => game())
+    console.log('played', g.playSeconds, 'pictures', g.shots.length, 'saves', g.saveDir)
+    assert.ok(g.playSeconds >= 9); assert.equal(g.running, false)
+    assert.match(g.saveDir || '', /Oddly Named Saves$/)
+    assert.ok(g.shots.length >= 1, 'no title screen was captured')
+    await p.click('[data-tab=saves]'); await p.waitForSelector('.party'); await shot('saves')
+    fs.copyFileSync(g.shots[0], path.join(out, 'captured.png'))
+    assert.deepEqual(errors, [])
+    console.log('smoke test passed')
+  } catch (e) { await shot('failed'); console.error(e); process.exitCode = 1 } finally { await app.close() }
+})()
