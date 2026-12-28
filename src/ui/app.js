@@ -280,7 +280,7 @@ const pause = ms => new Promise(r => setTimeout(r, ms))
 const restRoom = () => { if (threeD) Room.pause(true) }
 async function openDex() {
   if (V.dex) return
-  V.dex = true
+  V.dex = true; restRoom()
   delete scrolls.dex
   const loading = dexData ? Promise.resolve() : loadDex()
   loading.catch(() => {})
@@ -294,7 +294,7 @@ async function openDex() {
     const step = async (phase, ms) => {
       if (!V.dex) return
       dexEl.dataset.phase = phase
-      for (let t = 0; t < ms && !skip; t += 40) await pause(40)
+      for (const end = performance.now() + ms; performance.now() < end && !skip;) await pause(40)
     }
     dexEl.getBoundingClientRect() // settle the starting position before moving
     await step('fly', 850); await step('open', 800); await step('boot', 500)
@@ -306,8 +306,7 @@ async function openDex() {
     await step('boot', 650)
     if (V.dex) dexEl.dataset.phase = 'on'
   }
-  if (V.dex) restRoom()
-  (app.querySelector('#dexGrid .mono') || $('#dexKeys button:last-child'))?.focus({ preventScroll: true })
+  ;(app.querySelector('#dexGrid .mono') || $('#dexKeys button:last-child'))?.focus({ preventScroll: true })
 }
 async function closeDex() {
   if (!V.dex) return

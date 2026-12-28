@@ -21,7 +21,7 @@ async function openLink() {
   if (V.link) return
   const me = game(), others = S.games.filter(g => g.id !== me.id && !g.missing)
   L = { a: { id: me.id, box: -1, slot: null }, b: { id: (others.find(g => g.lastPlayed) || others[0] || me).id, box: -1, slot: null }, phase: 'pick', plan: null }
-  V.link = true
+  V.link = true; restRoom()
   linkEl.innerHTML = LINK; parts.clear(); linkEl.hidden = false; linkEl.dataset.phase = 'off'
   render()
   const calm = Room.isCalm(), loading = Promise.all([loadLink('a'), loadLink('b')])
@@ -29,7 +29,7 @@ async function openLink() {
   linkEl.getBoundingClientRect()
   if (!calm) { linkEl.dataset.phase = 'fly'; await pause(750); if (!V.link) return; linkEl.dataset.phase = 'join'; await pause(520); if (!V.link) return; linkEl.dataset.phase = 'boot'; await Promise.all([pause(750), loading.catch(() => {})]) } else await loading.catch(() => {})
   if (!V.link) return
-  linkEl.dataset.phase = 'on'; drawLink(); restRoom()
+  linkEl.dataset.phase = 'on'; drawLink()
   ;(linkEl.querySelector('.link-mon') || linkEl.querySelector('select'))?.focus({ preventScroll: true })
 }
 async function closeLink() {

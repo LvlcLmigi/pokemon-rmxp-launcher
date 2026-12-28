@@ -25,7 +25,7 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
 ;(async () => {
   const app = await _electron.launch({ executablePath: path.resolve('dist/win-unpacked/Fangame Shelf.exe'), args: ['--enable-unsafe-swiftshader'], env: { ...process.env, SHELF_DATA: path.join(work, 'data') } })
   const p = await app.firstWindow()
-  p.setDefaultTimeout(60000)
+  p.setDefaultTimeout(120000)
   const errors = []
   p.on('pageerror', e => errors.push(e.message))
   const shot = n => p.screenshot({ path: path.join(out, `${n}.png`) })
@@ -58,6 +58,7 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     await p.click('button[value=move]'); await adding
     assert.equal(fs.existsSync(moss), false)
     await p.waitForTimeout(600); await p.waitForFunction(() => !Room.busy); await shot('shelf')
+    console.log('seconds for ten frames', await p.evaluate(async () => { const t = performance.now(); for (let i = 0; i < 10; i++) { Room.leanTo(i % 2, 0); await new Promise(requestAnimationFrame) } return (performance.now() - t) / 1000 }))
     await p.evaluate(() => call('settings', { graphics: 'light' })); await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
 
     await p.click('.slot[aria-label*=Harbor]'); await opened(); await shot('box')

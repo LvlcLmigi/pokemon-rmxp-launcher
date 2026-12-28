@@ -331,8 +331,8 @@ function step(ms) {
 }
 function loop(now) {
   requestAnimationFrame(loop)
-  const ms = Math.min(50, now - last); last = now
-  if (paused || document.hidden) return
+  const ms = Math.min(250, now - last); last = now
+  if (paused || document.hidden) { last = now; return }
   step(ms)
   if (dirty > 0) { dirty--; draw(); if (!device) onMove?.(rects()) }
 }

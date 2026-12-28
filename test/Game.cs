@@ -7,6 +7,7 @@ class Game : Form {
     var t = new Timer { Interval = 180000 }; t.Tick += (s, e) => Close(); t.Start();
   }
 #if FIXED
+#pragma warning disable 649
   protected override void WndProc(ref Message m) {
     if (m.Msg == 0x46 && Visible) { // WM_WINDOWPOSCHANGING: keep the drawing area at 512 by 384
       var p = (Pos)System.Runtime.InteropServices.Marshal.PtrToStructure(m.LParam, typeof(Pos));
