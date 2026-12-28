@@ -70,7 +70,8 @@ function find(game, ready) {
   }
   const list = [...best.values()].sort((a, b) => b.score - a.score || !!b.g.a - !!a.g.a || a.g.t.length - b.g.t.length), [top, next] = list
   const plain = ({ g }) => ({ t: g.t, u: g.u })
-  if (top?.score >= 0.92 && (!next || next.g.u === top.g.u || next.score < top.score - 0.03 || (top.g.a && !next.g.a && key(next.g.t) === key(top.g.t)))) // the hand-written list wins over a second page about the same game return { hit: plain(top), close: [] }
+  // The hand-written list wins over a second page about the same game.
+  if (top?.score >= 0.92 && (!next || next.g.u === top.g.u || next.score < top.score - 0.03 || (top.g.a && !next.g.a && key(next.g.t) === key(top.g.t)))) return { hit: plain(top), close: [] }
   return { hit: null, close: list.slice(0, 5).map(plain) }
 }
 
