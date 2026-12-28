@@ -2,7 +2,7 @@ name: Windows build
 on:
   push:
     branches: [main]
-    paths-ignore: [catalogue/**, tools/**, .github/workflows/catalogue.yml, README.md]
+    paths-ignore: [catalogue/**, tools/**, .github/workflows/catalogue.yml, .github/workflows/links.yml, README.md]
   pull_request:
 permissions:
   contents: read
