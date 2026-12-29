@@ -218,7 +218,7 @@ function moveSol(ms) {
 }
 function solRect() { // where Sol is on the page
   if (!sol?.root.visible || !stand) return null
-  const p = solHere(), out = [[-1, 0], [1, 1]].map(([x, y]) => V(p.x + x * 1.05, y * 1.66 * TALL, p.z).project(cam)), [a, b] = out.map(v => [(v.x + 1) / 2 * view.w, (1 - v.y) / 2 * view.h])
+  const p = solHere(), out = [[-1, 0], [1, 1]].map(([x, y]) => V(p.x + x * 1.05, y * 1.66 * TALL * sol.size, p.z).project(cam)), [a, b] = out.map(v => [(v.x + 1) / 2 * view.w, (1 - v.y) / 2 * view.h])
   return [a[0], b[1], b[0] - a[0], a[1] - b[1]]
 }
 function aim() {
@@ -227,7 +227,7 @@ function aim() {
   cam.position.set(mid + lean.x * 0.75, 4.8 + lean.y * 0.4 + dolly * 0.5, d)
   cam.lookAt(mid + lean.x * 0.18, 4.5 - dolly * 0.25, -0.5)
   if (close && sol) { // Sol in the space the menu leaves free, or only the face
-    const p = solHere(), a = view.w / view.h, h = (1.92 - 1.2 * face) * TALL, free = 1 - panelShare, D = Math.max(h, (1.05 - 0.4 * face) * TALL / (a * free)) / 2 / TAN, y = (0.84 + 0.58 * face) * TALL, x = p.x + D * TAN * a * panelShare
+    const p = solHere(), a = view.w / view.h, k = sol.size, h = (1.96 - 1.24 * face) * TALL * Math.max(1, k), free = 1 - panelShare, D = Math.max(h, (1.05 - 0.4 * face) * TALL / (a * free)) / 2 / TAN, y = (0.84 + 0.58 * face) * TALL * k, x = p.x + D * TAN * a * panelShare
     const q = cam.quaternion.clone(), from = cam.position.clone(); cam.position.set(x, y + 0.25, p.z + D); cam.lookAt(x, y, p.z)
     const to = cam.quaternion.clone(); cam.position.lerpVectors(from, cam.position.clone(), close); cam.quaternion.slerpQuaternions(q, to, close)
   }

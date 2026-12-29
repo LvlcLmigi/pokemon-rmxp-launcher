@@ -483,7 +483,7 @@ function skinOf(o) { // only the parts the page may set, each in the form it sho
 // The room: colors, words, switches and sliders, nothing else.
 function plainLook(o) {
   const s = {}
-  for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 60)) if (/^[a-zA-Z0-9]{1,14}$/.test(k) && (COLOR.test(v) || (typeof v === 'string' && WORD.test(v)) || typeof v === 'boolean' || (Number.isFinite(v) && Math.abs(v) < 1000))) s[k] = v
+  for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 160)) if (/^[a-zA-Z0-9]{1,14}$/.test(k) && (COLOR.test(v) || (typeof v === 'string' && WORD.test(v)) || typeof v === 'boolean' || (Number.isFinite(v) && Math.abs(v) < 1000))) s[k] = v
   return s
 }
 
