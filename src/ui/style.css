@@ -309,21 +309,13 @@ input[type=range]{accent-color:var(--red);padding:0}
 @media(max-width:900px){.tray{grid-template-columns:minmax(0,1fr) 12rem}.rim.m{right:calc(12rem + var(--lip))}.tilt{width:7rem}}
 [data-page=room] #panel{width:min(40%,40rem);background:rgba(6,8,11,.62)}
 
-/* Sol's portrait and wardrobe */
-.solIcon,#solPreview canvas{display:block;background:#24666d url(sol.webp) center/cover}
-.solIcon{width:2.9rem;height:2.9rem;border-radius:50%;box-shadow:0 0 0 2px #ffd891,0 3px 9px #0005}
-.shelfpage .top .solLaunch{padding:0;border-radius:50%;margin-right:.35rem}
-.solLaunch:hover .solIcon{box-shadow:0 0 0 3px #fff4d8,0 0 1rem #ffbd667d}
-.solLink{display:flex;align-items:center;gap:.9rem;margin:1.25rem 0;padding:.62rem 1rem}
-.solLink .solIcon{width:2.2rem;height:2.2rem}
+/* Sol, and the page where the look is changed */
+.solSpot{position:absolute;padding:0;background:none;border-radius:1rem}.solSpot:hover{background:none}.solSpot[hidden]{display:none}
+.solSpot .plate{top:auto;bottom:.4rem;white-space:normal;width:max-content;max-width:100%}.solSpot:hover .plate,.solSpot:focus-visible .plate{opacity:1;transform:translate(-50%,0)}
 [data-page=trainer] #shelf{visibility:hidden;opacity:0}
-[data-page=trainer] #panel{width:var(--sol-panel);transform:none;visibility:visible;transition-delay:0s;background:linear-gradient(145deg,#143239e8,#0c1722e6)}
-#app{--sol-panel:min(53%,31rem)}
-#solPreview{display:none;position:absolute;inset:0 var(--sol-panel) 0 0;place-items:center;pointer-events:none}
-[data-page=trainer] #solPreview{display:grid}
-#solPreview>div{width:min(83%,76vh,40rem);position:relative}
-#solPreview canvas{width:100%;height:auto;border-radius:1.7rem;box-shadow:0 0 0 1px #ffe2a4bb,0 1rem 4rem #080d1b80}
-#solPreview p{position:absolute;top:100%;background:#12232bed;padding:.5rem .8rem;border-radius:.7rem}
+[data-page=trainer] #panel{width:min(46%,31rem);transform:none;visibility:visible;transition-delay:0s;background:linear-gradient(145deg,#143239d8,#0c1722d6)}
+.solEditor .solView{margin:1rem 0}
+.solLink{margin:1.25rem 0;padding:.62rem 1rem}
 #panel .solEditor{padding:clamp(1.15rem,3vw,2.15rem);padding-top:0}
 .solEditor .crumb{position:sticky;z-index:1;top:0;padding:1rem 0 .75rem;background:linear-gradient(#142e35 75%,transparent);margin-bottom:.6rem}
 .solEditor .crumb button:first-child,.solEditor .chips button[aria-pressed=true]{background:#ffda92;color:#2b241f}
@@ -344,7 +336,6 @@ input[type=range]{accent-color:var(--red);padding:0}
   .shelfpage .top button,.shelfpage .top input,.shelfpage .top select{padding:.46rem}
   .shelfpage .top select{min-width:6.25rem}
   .shelfpage .top h1{font-size:1rem;max-width:10rem}
-  .solLaunch .solIcon{width:2.3rem;height:2.3rem}
 }
 @media(max-width:950px){
   .shelfpage .top{margin:.45rem .6rem 0;padding:.4rem .6rem;gap:.32rem;font-size:.82rem}

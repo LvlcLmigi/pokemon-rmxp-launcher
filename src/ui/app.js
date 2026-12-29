@@ -87,6 +87,7 @@ function rows() {
 }
 function placeSlots(rects) {
   for (const [id, x, y, w, h] of rects) { const e = slot(id); if (e) e.style.cssText = `transform:translate(${x.toFixed(1)}px,${y.toFixed(1)}px);width:${w.toFixed(1)}px;height:${h.toFixed(1)}px` }
+  placeSol()
   const n = $('#cases'); if (n) n.innerHTML = Room.cases > 1 ? `<button data-act="caseLeft" ${Room.at ? '' : 'disabled'} tabindex="-1" aria-label="Previous bookcase">‹</button><span>Bookcase ${Room.at + 1} of ${Room.cases}</span><button data-act="caseRight" ${Room.at < Room.cases - 1 ? '' : 'disabled'} tabindex="-1" aria-label="Next bookcase">›</button>` : ''
 }
 const forRoom = g => ({ id: g.id, title: g.title, band: system(g)?.short, kind: system(g) && `For ${system(g).name}`, developer: g.developer, synopsis: g.synopsis, missing: g.missing, tone: tone(g), art: g.art && media(g.art), cover: g.cover && media(g.cover), shots: g.shots.slice(0, 3).map(p => media(p)) })
@@ -105,7 +106,7 @@ function furnish() {
 const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`
 
 function shelfPage() {
-  return `<div class="shelfpage"><div class="top">${solLook().portrait === 'on' ? `<button class="solLaunch" data-act="trainer" data-key="trainer" title="Customize trainer" aria-label="Customize trainer">${solIcon()}</button>` : ''}<h1>Pokemon Essentials Launcher</h1>${S.games.length ? `
+  return `<div class="shelfpage"><div class="top"><h1>Pokemon Essentials Launcher</h1>${S.games.length ? `
     <input id="q" type="search" placeholder="Search" aria-label="Search games" value="${esc(V.q)}" data-key="q">
     <select id="only" aria-label="Show" data-key="only">${opt('', 'All games', V.only)}${opt('fav', 'Favorites', V.only)}${STATUS.slice(1).map(s => opt(s, s, V.only)).join('')}</select>
     <select id="sort" aria-label="Sort" data-key="sort">${opt('recent', 'Last played', V.sort)}${opt('name', 'Name', V.sort)}${opt('time', 'Time played', V.sort)}${opt('added', 'Newest here', V.sort)}</select>
@@ -115,7 +116,7 @@ function shelfPage() {
     <button data-act="skins" data-key="skins">Handheld</button>
     <button data-act="room" data-key="room">Room</button>
     <button data-act="settings" data-key="set">Settings</button></div>
-    <div class="wall" data-scroll="wall">${rows()}</div><div id="cases"></div></div>`
+    <div class="wall" data-scroll="wall">${rows()}</div>${threeD && solLook().portrait === 'on' ? '<button class="solSpot" data-act="trainer" data-key="trainer" aria-label="Change Sol’s look"><span class="plate">Change Sol’s look</span></button>' : ''}<div id="cases"></div></div>`
 }
 
 const TABS = { about: 'About', saves: 'Saves', sprites: 'Other graphics', edit: 'Edit' }
@@ -411,7 +412,7 @@ function render() {
   if (V.page !== 'skin' && shownSkin) hideSkin()
   if (V.page === 'skin') showSkin()
   app.dataset.page = V.page
-  refreshSol()
+  showSol()
   shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !SIDE.includes(V.page) || V.dex || V.link || V.badges; stage.inert = !['game', 'skin'].includes(V.page) || V.dex || V.link || V.badges
   drawDex(); drawLink(); drawAwards()
 }
@@ -568,8 +569,9 @@ const act = {
     const id = V.id, was = V.page
     if (was === 'game') { app.dataset.page = 'leaving'; if (threeD) await Room.putBack() } else Room.haze(0)
     if (was === 'trainer') {
+      if (threeD) Room.solClose(0)
       if (V.trainerFrom === 'room') {
-        go('room')
+        go('room'); if (threeD) { Room.haze(0); Room.aside(1) }
         $('[data-key=roomTrainer]')?.focus({ preventScroll: true })
       } else {
         go('shelf')

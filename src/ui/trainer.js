@@ -1,5 +1,5 @@
 'use strict'
-// The portrait uses its own settings, so changing or resetting the room leaves it alone.
+// Sol, who stands in the room. The look has its own settings, so resetting the room leaves it alone.
 const solColors = {
   complexion: 'Skin', hairDye: 'Hair', iris: 'Eyes', jacket: 'Outfit', lining: 'Accent', trimColor: 'Metal'
 }
@@ -26,7 +26,7 @@ const solOptions = {
   pin: ['Hairpin', { on: 'On', off: 'Off' }],
   ear: ['Earring', { on: 'On', off: 'Off' }],
   specs: ['Glasses', { on: 'On', off: 'Off' }],
-  portrait: ['Show on shelf', { on: 'On', off: 'Off' }]
+  portrait: ['In the room', { on: 'On', off: 'Off' }]
 }
 function solPalette(name) {
   return Object.fromEntries(Object.keys(solColors).map((key, i) => [key, solPresets[name][i]]))
@@ -52,11 +52,8 @@ function solLook() {
   return look
 }
 
-function solIcon() {
-  return '<canvas width="120" height="120" data-sol class="solIcon" aria-hidden="true"></canvas>'
-}
 function solLink() {
-  return `<button class="solLink" data-act="trainer" data-key="roomTrainer">${solIcon()} Customize trainer</button>`
+  return threeD ? '<button class="solLink" data-act="trainer" data-key="roomTrainer">Sol and their outfits</button>' : ''
 }
 function trainerPage() {
   const look = solLook()
@@ -65,7 +62,8 @@ function trainerPage() {
   const match = Object.keys(solPresets).find(n => Object.entries(solPalette(n)).every(([k, v]) => look[k] === v))
   return `<main class="paper solEditor" data-scroll="trainer">
     <div class="crumb"><button data-act="back" data-key="back">Done</button><button data-act="solReset" data-key="sol-reset">Reset look</button></div>
-    <h1>Your trainer</h1><p class="sub">Changes are saved on this device.</p>
+    <h1>Sol</h1><p class="sub">Drag to turn them round. Changes are kept as you make them.</p>
+    <div class="chips solView">${['Whole figure', 'Face'].map((n, i) => `<button data-act="solView" data-v="${i}" data-key="sol-view-${i}" aria-pressed="${(V.solFace || 0) === i}">${n}</button>`).join('')}</div>
     <div class="solOutfit">${field('outfit')}</div>
     ${select('palette', 'Color presets', {sunrise:'Sunrise', cove:'Cove', dusk:'Dusk'}, match)}
     <div class="solColors">${Object.entries(solColors).map(([key, label])=>paint('sol-color', key, label, look[key])).join('')}</div>
@@ -74,26 +72,11 @@ function trainerPage() {
     </main>`
 }
 
-let solFrame = 0
-function refreshSol() {
-  cancelAnimationFrame(solFrame)
-  solFrame = requestAnimationFrame(async () => {
-    const canvas = document.querySelector('#app[data-page=shelf] #shelf [data-sol], #app[data-page=trainer] #solPreview canvas, #app[data-page=room] #panel [data-sol]')
-    if (!canvas) return
-    const look = solLook()
-    // The stock icon is local artwork. Defer GPU setup until opening the editor.
-    if (V.page !== 'trainer' && Object.keys(solDefault).every(k => k === 'portrait' || look[k] === solDefault[k])) {
-      canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height)
-      return
-    }
-    try {
-      await Room.drawTrainer(canvas, look)
-      document.querySelector('#solPreview p').hidden = true
-    } catch (error) {
-      document.querySelector('#solPreview p').hidden = false
-      console.warn('Sol preview unavailable', error)
-    }
-  })
+function showSol() { // puts the saved look on Sol; while the look is being changed they are always there
+  if (threeD) Room.sol(solLook().portrait === 'on' || V.page === 'trainer' ? solLook() : null).then(placeSol)
+}
+function placeSol() {
+  const e = $('.solSpot'), r = e && Room.solRect(); if (e) e.hidden = !r; if (r) e.style.cssText = `left:${r[0].toFixed(1)}px;top:${r[1].toFixed(1)}px;width:${r[2].toFixed(1)}px;height:${r[3].toFixed(1)}px`
 }
 
 function saveSol(change) {
@@ -104,7 +87,7 @@ addEventListener('input', e => {
   const key = e.target.dataset.solColor
   if (!Object.hasOwn(solColors, key)) return
   S.settings.trainer = solChange({ [key]: e.target.value })
-  refreshSol()
+  showSol()
 })
 addEventListener('change', e => {
   const key = e.target.dataset.solColor
@@ -113,10 +96,11 @@ addEventListener('change', e => {
 const trainerActs = {
   trainer() {
     scrolls.trainer = 0
-    go('trainer', { trainerFrom: V.page })
-    if (threeD) Room.haze(.75)
+    go('trainer', { trainerFrom: V.page, solFace: 0 })
+    if (threeD) { Room.haze(0); Room.aside(0); Room.solClose(1, panel.offsetWidth / innerWidth).then(() => Room.greet()) }
     $('[data-key=back]')?.focus({ preventScroll: true })
   },
+  solView({ v }) { V.solFace = Number(v); Room.solFace(V.solFace); render() },
   solChoice({part, v}) {
     if (part === 'palette') return saveSol(solPalette(v))
     return saveSol({ [part]: v })
@@ -129,3 +113,8 @@ const trainerActs = {
     }
   }
 }
+addEventListener('pointerover', e => { if (e.target.closest?.('.solSpot') && !e.relatedTarget?.closest?.('.solSpot')) Room.greet() })
+let solGrab = null
+addEventListener('pointerdown', e => { solGrab = V.page === 'trainer' && !e.button && !e.target.closest('#panel, dialog') ? e.clientX : null })
+addEventListener('pointermove', e => { if (solGrab !== null) { Room.solTurn((e.clientX - solGrab) * 0.01); solGrab = e.clientX } })
+addEventListener('pointerup', () => { solGrab = null })
