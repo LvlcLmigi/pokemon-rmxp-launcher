@@ -30,19 +30,19 @@ jobs:
           if-no-files-found: error
       # quick/ and claude/ branches stop here: an installer in a few minutes, without the long tests
       - run: npm run smoke
-        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.ref_name, 'claude/') }}
+        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.head_ref || github.ref_name, 'claude/') }}
       - run: node test/lookup.js
-        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.ref_name, 'claude/') }}
+        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.head_ref || github.ref_name, 'claude/') }}
         timeout-minutes: 5
         continue-on-error: true
       - run: node test/online.js
-        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.ref_name, 'claude/') }}
+        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.head_ref || github.ref_name, 'claude/') }}
         timeout-minutes: 5
       - run: node test/online.js --roms
-        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.ref_name, 'claude/') }}
+        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.head_ref || github.ref_name, 'claude/') }}
         timeout-minutes: 5
       - run: node test/online.js --public
-        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.ref_name, 'claude/') }}
+        if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.head_ref || github.ref_name, 'claude/') }}
         timeout-minutes: 5
         continue-on-error: true
       - uses: actions/upload-artifact@v4
@@ -53,7 +53,7 @@ jobs:
   # Someone who has the last version (0.6.1) installs this one over it.
   upgrade:
     needs: build
-    if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.ref_name, 'claude/') }}
+    if: ${{ !startsWith(github.ref_name, 'quick/') && !startsWith(github.head_ref || github.ref_name, 'claude/') }}
     runs-on: windows-latest
     timeout-minutes: 12
     permissions:
