@@ -1,7 +1,7 @@
 name: Windows build
 on:
   push:
-    branches: [main]
+    branches: [main, 'build/**']
     paths-ignore: [catalogue/**, tools/**, .github/workflows/catalogue.yml, .github/workflows/links.yml, README.md]
   pull_request:
 permissions:
@@ -44,7 +44,7 @@ jobs:
           name: installer
           path: dist/*.exe
           if-no-files-found: error
-  # Someone who has the last version (0.5.0) installs this one over it.
+  # Someone who has the last version (0.6.0) installs this one over it.
   upgrade:
     needs: build
     runs-on: windows-latest
@@ -67,7 +67,7 @@ jobs:
         with:
           name: installer
           path: old
-          run-id: 52400312428
+          run-id: 52410953425
           github-token: ${{ github.token }}
       - run: node test/upgrade.js
       - uses: actions/upload-artifact@v4
