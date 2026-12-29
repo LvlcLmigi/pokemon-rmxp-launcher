@@ -2,6 +2,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import bytes from './sol.glb'
+import { wardrobe } from './wardrobe.js'
 
 // Decode embedded maps directly. This keeps the launcher's CSP and file:// support intact.
 async function portraitScene() {
@@ -616,6 +617,12 @@ async function portraitScene() {
     1.35,
     frames,
   )
+  // The other outfits take the place of the trail jacket.
+  const others = wardrobe()
+  S.add(others.group)
+  others.group.scale.copy(clothes.scale)
+  others.group.rotation.copy(clothes.rotation)
+  others.group.position.copy(clothes.position)
   const baseSkin = new T.Color('#ffcfb0')
   let previous = ''
   return (look) => {
@@ -635,6 +642,7 @@ async function portraitScene() {
       paints.get(String(code)).color.copy(coat).multiplyScalar(k)
     for (const name of [gold + 'm', String(gold)]) paints.get(name)?.color.set(look.trimColor)
     paints.get(String(cream)).color.set(look.lining)
+    clothes.visible = !others.wear(look)
     pin.visible = look.pin !== 'off'
     hoop.visible = stud.visible = charm.visible = look.ear !== 'off'
     frames.visible = look.specs === 'on'

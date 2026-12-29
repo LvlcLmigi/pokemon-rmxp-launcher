@@ -1,14 +1,26 @@
 'use strict'
 // The portrait uses its own settings, so changing or resetting the room leaves it alone.
 const solColors = {
-  complexion: 'Skin', hairDye: 'Hair', iris: 'Eyes', jacket: 'Jacket', lining: 'Lining', trimColor: 'Metal'
+  complexion: 'Skin', hairDye: 'Hair', iris: 'Eyes', jacket: 'Outfit', lining: 'Accent', trimColor: 'Metal'
 }
 const solPresets = {
   sunrise: ['#ffcfb0', '#783e31', '#10c7c0', '#e94029', '#ffe3b5', '#f5a52b'],
   cove: ['#ca865d', '#282033', '#52abec', '#16877e', '#fff3d6', '#fadb79'],
   dusk: ['#f4b492', '#482549', '#aa82ff', '#6746ab', '#e9daff', '#d4e4ff']
 }
+// Each outfit comes with its own two colors and remembers the ones you give it.
+const solOutfits = {
+  trail: ['Trail jacket', '#e94029', '#ffe3b5'],
+  hoodie: ['Hoodie', '#6f8f86', '#ffe3b5'],
+  sweater: ['Knit sweater', '#f0dfc4', '#c9694b'],
+  cardigan: ['Cardigan', '#c98a6b', '#fff3e0'],
+  pajamas: ['Pajamas', '#5b74b8', '#fff1c9'],
+  varsity: ['Varsity jacket', '#24406e', '#f7ead2'],
+  overalls: ['Overalls', '#4a6fa5', '#e8a33d'],
+  winter: ['Winter coat', '#b5804e', '#c8433a']
+}
 const solOptions = {
+  outfit: ['Outfit', Object.fromEntries(Object.entries(solOutfits).map(([k, v]) => [k, v[0]]))],
   cut: ['Hair length', { crop: 'Short', bob: 'Bob', long: 'Long' }],
   expression: ['Expression', { smile: 'Smile', focus: 'Focused', wink: 'Wink' }],
   pin: ['Hairpin', { on: 'On', off: 'Off' }],
@@ -19,12 +31,24 @@ const solOptions = {
 function solPalette(name) {
   return Object.fromEntries(Object.keys(solColors).map((key, i) => [key, solPresets[name][i]]))
 }
-const solDefault = { ...solPalette('sunrise'), cut: 'bob', expression: 'smile', pin: 'on', ear: 'on', specs: 'off', portrait: 'on' }
+const solDefault = { ...solPalette('sunrise'), outfit: 'trail', cut: 'bob', expression: 'smile', pin: 'on', ear: 'on', specs: 'off', portrait: 'on' }
+// where an outfit keeps its colors; the trail jacket has the plain names
+const solOwn = (outfit, key) => (outfit === 'trail' ? key : key + outfit[0].toUpperCase() + outfit.slice(1))
+function solChange(change) {
+  const { outfit } = solLook(), out = { ...S.settings.trainer }
+  for (const [k, v] of Object.entries(change)) out[k === 'jacket' || k === 'lining' ? solOwn(outfit, k) : k] = v
+  return out
+}
 function solLook() {
   const saved = S.settings.trainer || S.settings.room || {}
   const look = { ...solDefault }
   for (const key of Object.keys(solOptions)) if (Object.hasOwn(solOptions[key][1], saved[key])) look[key] = saved[key]
-  for (const key of Object.keys(solColors)) if (/^#[0-9a-f]{6}$/i.test(saved[key])) look[key] = saved[key]
+  for (const key of Object.keys(solColors)) {
+    const own = key === 'jacket' || key === 'lining'
+    if (own) look[key] = solOutfits[look.outfit][key === 'jacket' ? 1 : 2]
+    const v = saved[own ? solOwn(look.outfit, key) : key]
+    if (/^#[0-9a-f]{6}$/i.test(v)) look[key] = v
+  }
   return look
 }
 
@@ -42,6 +66,7 @@ function trainerPage() {
   return `<main class="paper solEditor" data-scroll="trainer">
     <div class="crumb"><button data-act="back" data-key="back">Done</button><button data-act="solReset" data-key="sol-reset">Reset look</button></div>
     <h1>Your trainer</h1><p class="sub">Changes are saved on this device.</p>
+    <div class="solOutfit">${field('outfit')}</div>
     ${select('palette', 'Color presets', {sunrise:'Sunrise', cove:'Cove', dusk:'Dusk'}, match)}
     <div class="solColors">${Object.entries(solColors).map(([key, label])=>paint('sol-color', key, label, look[key])).join('')}</div>
     ${field('cut')}${field('expression')}
@@ -72,13 +97,13 @@ function refreshSol() {
 }
 
 function saveSol(change) {
-  S.settings.trainer = { ...solLook(), ...change }
+  S.settings.trainer = solChange(change)
   return call('settings', { trainer: S.settings.trainer })
 }
 addEventListener('input', e => {
   const key = e.target.dataset.solColor
   if (!Object.hasOwn(solColors, key)) return
-  S.settings.trainer = { ...solLook(), [key]: e.target.value }
+  S.settings.trainer = solChange({ [key]: e.target.value })
   refreshSol()
 })
 addEventListener('change', e => {
@@ -97,8 +122,10 @@ const trainerActs = {
     return saveSol({ [part]: v })
   },
   async solReset() {
-    if (await ask('Reset trainer?', 'Restore Sol’s original colors, hair and accessories?', 'Reset look')) {
-      await saveSol({ ...solDefault, portrait: solLook().portrait })
+    const { portrait } = solLook()
+    if (await ask('Reset trainer?', 'Restore Sol’s original outfit, colors, hair and accessories?', 'Reset look')) {
+      S.settings.trainer = {}
+      await saveSol({ ...solDefault, portrait })
     }
   }
 }

@@ -1,5 +1,5 @@
 'use strict'
-// Installs 0.6.0, uses it, installs this version over it, and checks that nothing is lost.
+// Installs 0.6.1, uses it, installs this version over it, and checks that nothing is lost.
 const { _electron } = require('playwright-core')
 const assert = require('node:assert/strict')
 const fs = require('fs')
