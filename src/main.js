@@ -873,7 +873,7 @@ const api = {
   revealSprite: (id, rel) => shell.showItemInFolder(sprites.resolve(lib.game(id), rel)),
 
   settings(patch) {
-    const as = { playerName: plainName, player: skinOf, room: plainLook, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
+    const as = { playerName: plainName, player: skinOf, trainer: plainLook, room: plainLook, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
     for (const k of Object.keys(DEFAULTS)) if (k in patch && typeof patch[k] === typeof DEFAULTS[k]) lib.data.settings[k] = as[k] ? as[k](patch[k]) : patch[k]
     return commit()
   },

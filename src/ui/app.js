@@ -105,7 +105,7 @@ function furnish() {
 const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`
 
 function shelfPage() {
-  return `<div class="shelfpage"><div class="top"><h1>Pokemon Essentials Launcher</h1>${S.games.length ? `
+  return `<div class="shelfpage"><div class="top">${solLook().portrait === 'on' ? `<button class="solLaunch" data-act="trainer" data-key="trainer" title="Customize trainer" aria-label="Customize trainer">${solIcon()}</button>` : ''}<h1>Pokemon Essentials Launcher</h1>${S.games.length ? `
     <input id="q" type="search" placeholder="Search" aria-label="Search games" value="${esc(V.q)}" data-key="q">
     <select id="only" aria-label="Show" data-key="only">${opt('', 'All games', V.only)}${opt('fav', 'Favorites', V.only)}${STATUS.slice(1).map(s => opt(s, s, V.only)).join('')}</select>
     <select id="sort" aria-label="Sort" data-key="sort">${opt('recent', 'Last played', V.sort)}${opt('name', 'Name', V.sort)}${opt('time', 'Time played', V.sort)}${opt('added', 'Newest here', V.sort)}</select>
@@ -398,7 +398,7 @@ function setHTML(el, html) { // leave a part alone when nothing in it changed
   }
   return true
 }
-const SIDE = ['game', 'settings', 'skin', 'room'] // pages with a menu at the right
+const SIDE = ['game', 'settings', 'skin', 'room', 'trainer'] // pages with a menu at the right
 const slot = id => shelfEl.querySelector(`.slot[data-id="${id}"]`)
 function render() {
   dress()
@@ -407,10 +407,11 @@ function render() {
   setHTML(shelfEl, shelfPage())
   furnish(); if (threeD) placeSlots(Room.rects())
   setHTML(stage, g ? stagePage(g) : V.page === 'skin' && threeD ? '<div class="hands"><button data-act="straight" data-key="straight">Straighten</button></div>' : '')
-  if (SIDE.includes(V.page)) setHTML(panel, g ? gamePage(g) : { skin: skinPage, room: roomPage, settings: settingsPage }[V.page]())
+  if (SIDE.includes(V.page)) setHTML(panel, g ? gamePage(g) : { skin: skinPage, room: roomPage, trainer: trainerPage, settings: settingsPage }[V.page]())
   if (V.page !== 'skin' && shownSkin) hideSkin()
   if (V.page === 'skin') showSkin()
   app.dataset.page = V.page
+  refreshSol()
   shelfEl.inert = V.page !== 'shelf' || V.link; panel.inert = !SIDE.includes(V.page) || V.dex || V.link || V.badges; stage.inert = !['game', 'skin'].includes(V.page) || V.dex || V.link || V.badges
   drawDex(); drawLink(); drawAwards()
 }
@@ -566,6 +567,16 @@ const act = {
   async back() {
     const id = V.id, was = V.page
     if (was === 'game') { app.dataset.page = 'leaving'; if (threeD) await Room.putBack() } else Room.haze(0)
+    if (was === 'trainer') {
+      if (V.trainerFrom === 'room') {
+        go('room')
+        $('[data-key=roomTrainer]')?.focus({ preventScroll: true })
+      } else {
+        go('shelf')
+        ;($('[data-key=trainer]') || $('[data-key=room]'))?.focus({ preventScroll: true })
+      }
+      return
+    }
     if (was === 'room') Room.aside(0)
     if (was === 'skin' && V.from === 'settings') { V.from = ''; Room.haze(0.8); return go('settings') }
     go('shelf')
@@ -586,7 +597,7 @@ const act = {
     }
   },
   play: () => (isRom(game()) || (threeD && S.settings.playIn === 'handheld') ? playInside() : call('launch', V.id)),
-  ...playActs, ...skinActs, ...roomActs, ...badgeActs,
+  ...playActs, ...skinActs, ...roomActs, ...trainerActs, ...badgeActs,
   emuSite: d => call('emulatorSite', d.app || system(game()).app.id), emuPick: d => call('pickEmulator', d.app || system(game()).app.id),
   async romBackup() { await call('romBackup', V.id); toast('Backed up'); loadSaves() },
   async romExport() { if (await call('romExport', V.id)) toast('Exported') },

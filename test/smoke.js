@@ -65,6 +65,27 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     await p.evaluate(() => call('settings', { graphics: 'light' }));
      await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
 
+    // A custom look must be rendered, persisted and reachable even after hiding the icon.
+    await p.click('[data-key=trainer]')
+    await p.waitForFunction(() => document.querySelector('#solPreview canvas').getContext('2d').getImageData(384, 384, 1, 1).data[3] > 0)
+    await shot('trainer')
+    await p.click('[data-key=sol-cut-long]')
+    await p.click('[data-key=sol-portrait-off]')
+    await p.waitForSelector('[data-key=sol-portrait-off][aria-pressed=true]')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('[data-key=room]')
+    await p.reload()
+    await p.click('[data-key=room]')
+    assert.equal(await p.locator('[data-key=trainer]').count(), 0)
+    await p.click('[data-key=roomTrainer]')
+    await p.waitForSelector('[data-key=sol-cut-long][aria-pressed=true]')
+    await p.click('[data-key=sol-portrait-on]')
+    await p.click('[data-key=sol-cut-bob]')
+    await p.keyboard.press('Escape')
+    await p.waitForFunction(() => document.activeElement.dataset.key === 'roomTrainer')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('[data-key=trainer]')
+
     const strip = await p.evaluate(() => { // eight frames side by side, as animated sprites often come
       const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 768; c.height = 96; x.fillStyle = '#c05a2a'
       for (let i = 0; i < 8; i++) { x.beginPath(); x.ellipse(i * 96 + 48, 58 - i % 4, 26, 30 - i % 4, 0, 0, 7); x.fill() }

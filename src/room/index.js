@@ -1,4 +1,5 @@
 // The room, its camera, and everything that moves. The page around it only sees `Room`.
+import { drawTrainer } from './trainer.js'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -445,6 +446,7 @@ export function init(canvasEl, opts = {}) {
 function enter() { resize(); if (calm) return; dolly = 1; tween(1500, t => { dolly = 1 - t }, 'io') }
 
 export const Room = {
+  drawTrainer,
   init, setGames, resize, enter, focus, goCase, take, putBack, drop, play, setView, eject, settle, showcase, THEMES, themeOf, LIGHTS, FILLS, PAPERS, RUGS, VIEWS, CLOCKS, SHAPES, PATTERNS, PLAIN, PADS, STICKS, FACES, rects, screenRect, sounds: true,
   get cases() { return cases }, get at() { return want }, get busy() { return tweens.size > 0 }, get device() { return !!device },
   caseOf: id => boxes.get(id)?.case ?? 0,
