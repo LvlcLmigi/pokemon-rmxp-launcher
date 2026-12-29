@@ -483,7 +483,7 @@ function skinOf(o) { // only the parts the page may set, each in the form it sho
 // The room: colors, words, switches and sliders, nothing else.
 function plainLook(o) {
   const s = {}
-  for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 60)) if (/^[a-zA-Z0-9]{1,14}$/.test(k) && (COLOR.test(v) || (typeof v === 'string' && WORD.test(v)) || typeof v === 'boolean' || (Number.isFinite(v) && Math.abs(v) < 1000))) s[k] = v
+  for (const [k, v] of Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 160)) if (/^[a-zA-Z0-9]{1,14}$/.test(k) && (COLOR.test(v) || (typeof v === 'string' && WORD.test(v)) || typeof v === 'boolean' || (Number.isFinite(v) && Math.abs(v) < 1000))) s[k] = v
   return s
 }
 
@@ -873,7 +873,7 @@ const api = {
   revealSprite: (id, rel) => shell.showItemInFolder(sprites.resolve(lib.game(id), rel)),
 
   settings(patch) {
-    const as = { playerName: plainName, player: skinOf, room: plainLook, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
+    const as = { playerName: plainName, player: skinOf, trainer: plainLook, room: plainLook, skins: l => (Array.isArray(l) ? l.slice(0, 24).map(skinOf) : []) }
     for (const k of Object.keys(DEFAULTS)) if (k in patch && typeof patch[k] === typeof DEFAULTS[k]) lib.data.settings[k] = as[k] ? as[k](patch[k]) : patch[k]
     return commit()
   },

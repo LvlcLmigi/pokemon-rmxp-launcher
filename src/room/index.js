@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { THEMES, themeOf, LIGHTS, FILLS, BOX, CASE, shelfY, setRows, materials, bookcase, room, filler } from './furniture.js'
 import { front, back, strip, plate, sticker, texture, PAPERS, RUGS } from './paint.js'
 import { at as dayAt, hourOf, view as windowView, VIEWS, CLOCKS } from './light.js'
+import { makeSol } from './sol.js'
 import { handheld, cartridge, labelSize, opened, SHAPES, PATTERNS, PLAIN, PADS, STICKS, FACES } from './handheld.js'
 
 const FOV = 32, TAN = Math.tan(FOV * Math.PI / 360), HOLD = 5.2
@@ -104,6 +105,7 @@ function daylight(force) {
   scene.userData.hemi.intensity = D.hemi * (T.night ? 0.8 : 0.95); scene.environmentIntensity = D.fill * (T.night ? 0.85 : 0.95)
   scene.background = new THREE.Color(T.wall).multiplyScalar(0.12 + 0.2 * (1 - D.dark))
   for (const l of lamps) l.intensity = 14 + 62 * D.lamp
+  solLight()
   M.shade.emissiveIntensity = 0.12 + 1.45 * D.lamp; M.bulb.color.setScalar(0.62 + 0.7 * D.lamp)
   const pic = `${Math.floor(D.hour * 5)}|${T.view}`
   if (day.shown !== pic) { day.shown = pic; M.sky.map?.dispose(); M.sky.map = texture(windowView(D, T.view)); M.sky.needsUpdate = true }
@@ -181,12 +183,54 @@ function wake() { for (const e of boxes.values()) if (Math.abs(e.case - want) <=
 
 // `aside` slides everything clear of an open menu.
 let aside = 0
-const far = () => { const a = view.w / view.h, h = 9.75 / 2 / TAN, w = (CASE.width + 0.5) / 2 / TAN / a; return Math.max(h, w) * (1 + aside * 0.34) }
+const far = () => { const a = view.w / view.h, h = 9.75 / 2 / TAN, w = (CASE.width + 0.5 + stand * (1 - aside) * beside()) / 2 / TAN / a; return Math.max(h, w) * (1 + aside * 0.34) }
+// ---- Sol, beside the bookcase ----
+// `stand` makes room at the right, `close` brings the camera over for the page where the look is changed.
+const beside = () => 3.1 + (sol?.wide || 0) * 3, TALL = 3.6, SPOT = { x: 8.65, z: 1.5, turn: -0.2 }
+let sol = null, solLook = null, solKey = '', solCase = 0, solWait = 0, solTick = 0, solDrew = false, cost = 16, making = null, stand = 0, close = 0, face = 0, turned = 0, panelShare = 0.4
+const solHere = () => V(solCase * CASE.gap + SPOT.x, 0, SPOT.z)
+function setSol(l) { // null takes Sol out of the room
+  const key = JSON.stringify(l); if (key === solKey) return making || Promise.resolve(); solKey = key; solLook = l
+  if (l) making ||= makeSol().then(s => { sol = s; sol.root.scale.setScalar(TALL); scene.add(sol.root); solCase = want; sol.root.position.copy(solHere()) }).catch(e => { console.warn('Sol could not be shown', e) })
+  const show = Boolean(l), was = stand
+  return Promise.resolve(making).then(() => {
+    if (!sol) return
+    sol.root.visible = Boolean(solLook)
+    if (solLook) { sol.wear(solLook); solLight(); sol.move(16, calm) }
+    if (show !== Boolean(solLook)) return
+    shadows = true; poke(3); return tween(was === Number(show) ? 1 : 600, t => { stand = was + (Number(show) - was) * t; shadows = true })
+  })
+}
+function solLight() { if (!sol || !day.now) return; const D = day.now, c = new THREE.Color(1, 0.96, 0.9).lerp(new THREE.Color(1, 0.86, 0.7), D.lamp); sol.light(c.multiplyScalar(0.8 + 0.16 * (1 - D.dark))) }
+function moveSol(ms) {
+  if (!sol?.root.visible || device || paused) return
+  if (solCase !== want && Math.abs(look - want) < 0.35) { solCase = want; if (!calm) sol.walkIn(1.1) } // comes along to the next bookcase
+  sol.root.position.copy(solHere()); sol.root.rotation.y = Math.PI + SPOT.turn * (1 - close) + turned * close
+  if (calm) return
+  if (solDrew) { cost += (ms - cost) * 0.2; solDrew = false } // how long a frame takes here
+  solTick += ms; if (held || demo || (blur > 0.5 && close < 0.5)) return // out of sight behind a menu
+  // Slow graphics get fewer steps, and very slow ones a Sol who mostly stands still.
+  const each = cost > 120 ? 8000 : Math.max(quality === 'light' ? 48 : document.hasFocus() ? 30 : 90, cost > 45 ? cost * 3 : 0); if (solTick < each) return
+  const e = !close && boxes.get(focused)
+  if (e) { const d = e.group.position.clone().sub(sol.root.position); sol.lookAt(Math.atan2(d.x, Math.max(0.5, d.z + 4)) * 1.1 - SPOT.turn, (e.group.position.y + 0.7 - 5.2) * 0.11) } else sol.lookAt(null)
+  sol.move(Math.min(solTick, 150), false); solTick = 0; solDrew = true; dirty = Math.max(dirty, 1)
+  if (++solWait >= (sol.busy ? 2 : 6) && quality !== 'light') { solWait = 0; shadows = true }
+}
+function solRect() { // where Sol is on the page
+  if (!sol?.root.visible || !stand) return null
+  const p = solHere(), out = [[-1, 0], [1, 1]].map(([x, y]) => V(p.x + x * 1.05, y * 1.66 * TALL * sol.size, p.z).project(cam)), [a, b] = out.map(v => [(v.x + 1) / 2 * view.w, (1 - v.y) / 2 * view.h])
+  return [a[0], b[1], b[0] - a[0], a[1] - b[1]]
+}
 function aim() {
   const d = far() * (1 + dolly * 0.38)
-  const mid = look * CASE.gap + aside * d * TAN * view.w / view.h * 0.16
+  const mid = look * CASE.gap + stand * (1 - aside) * beside() / 2 + aside * d * TAN * view.w / view.h * 0.16
   cam.position.set(mid + lean.x * 0.75, 4.8 + lean.y * 0.4 + dolly * 0.5, d)
   cam.lookAt(mid + lean.x * 0.18, 4.5 - dolly * 0.25, -0.5)
+  if (close && sol) { // Sol in the space the menu leaves free, or only the face
+    const p = solHere(), a = view.w / view.h, k = sol.size, h = (1.96 - 1.24 * face) * TALL * Math.max(1, k), free = 1 - panelShare, D = Math.max(h, (1.05 - 0.4 * face) * TALL / (a * free)) / 2 / TAN, y = (0.84 + 0.58 * face) * TALL * k, x = p.x + D * TAN * a * panelShare
+    const q = cam.quaternion.clone(), from = cam.position.clone(); cam.position.set(x, y + 0.25, p.z + D); cam.lookAt(x, y, p.z)
+    const to = cam.quaternion.clone(); cam.position.lerpVectors(from, cam.position.clone(), close); cam.quaternion.slerpQuaternions(q, to, close)
+  }
   cam.updateMatrixWorld(); rig.position.copy(cam.position); rig.quaternion.copy(cam.quaternion); rig.updateMatrixWorld()
   const x = look * CASE.gap
   if (Math.abs(sun.target.position.x - x) > 0.01) { sun.position.set(x - 6.5, day.high, 13); sun.target.position.set(x, 4, -0.5); sun.target.updateMatrixWorld(); shadows = true }
@@ -387,6 +431,7 @@ function step(ms) {
     held.group.rotation.set(pose.x + s * Math.sin(now / 1900) * 0.035, pose.y + s * Math.sin(now / 2700) * 0.12, 0); held.group.scale.setScalar(spot().s * pose.z)
   }
   if (ticks(ms)) daylight()
+  moveSol(ms)
   if (demo) { if (goal) { let left = 0; for (const a of ['x', 'y', 'z']) { const d = goal[a] - pose[a]; pose[a] += d * (calm ? 1 : 0.16); left += Math.abs(d) } if (left < 0.002) goal = null; poke() } demo.group.rotation.set(pose.x, pose.y, 0); demo.group.scale.setScalar(demo.fit * pose.z) }
   aim()
 }
@@ -462,7 +507,12 @@ export const Room = {
   haze(v) { const a = blur, b = dim; tween(450, t => { blur = a + (v - a) * t; dim = b + (v * 0.62 - b) * t }) },
   aside(v) { const a = aside; return tween(520, t => { aside = a + (v - a) * t; shadows = true }) },
   hour(h) { day.hour = h; daylight() }, // for tests, and to try an hour out
-  chime() { sound('badge') },
+  chime() { sound('badge'); sol?.play('cheer') },
+  sol: setSol, solRect, get solReady() { return Boolean(sol) },
+  greet() { if (!calm && sol && !sol.busy) sol.play('wave') },
+  solClose(v, share) { if (share) panelShare = share; if (v) turned = 0; const a = close; return tween(720, t => { close = a + (v - a) * t; if (!v && t === 1) face = turned = 0; shadows = true }) },
+  solFace(v) { const a = face; return tween(520, t => { face = a + (v - a) * t }) },
+  solTurn(d) { turned += d; shadows = true; poke() },
   relax() { blur = dim = 0; panel = 0; poke() },
   zoom(k) { goal = null; pose.z = Math.max(0.6, Math.min(1.6, pose.z * k)); touched = performance.now(); poke() },
   shot() { step(0); draw(); return R.domElement.toDataURL('image/png') }, // for tests

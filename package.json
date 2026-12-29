@@ -1,13 +1,13 @@
 {
   "name": "pokemon-essentials-launcher",
   "productName": "Pokemon Essentials Launcher",
-  "version": "0.6.0",
+  "version": "0.8.0",
   "description": "A 3D game room and launcher for RPG Maker XP Pokemon Essentials games and ROMs",
   "main": "src/main.js",
   "private": true,
   "author": "LvlcLmigi",
   "scripts": {
-    "build": "esbuild src/room/index.js --bundle --minify --format=iife --target=chrome140 --outfile=src/ui/room.js && esbuild src/net/index.js --bundle --minify --format=iife --target=chrome140 --outfile=src/ui/net.js",
+    "build": "esbuild src/room/index.js --loader:.glb=binary --bundle --minify --format=iife --target=chrome140 --outfile=src/ui/room.js && esbuild src/net/index.js --bundle --minify --format=iife --target=chrome140 --outfile=src/ui/net.js",
     "prestart": "npm run build",
     "start": "electron .",
     "test": "node --test test/*.test.js",

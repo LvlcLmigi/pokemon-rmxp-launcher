@@ -65,6 +65,32 @@ execFileSync(installer.sevenZip(), ['a', archive, harbor], { stdio: 'ignore' })
     await p.evaluate(() => call('settings', { graphics: 'light' }));
      await p.reload(); await p.waitForSelector('.slot'); await p.waitForFunction(() => !Room.busy)
 
+    // Sol stands beside the shelf, keeps each outfit's colors, and stays out when asked.
+    await p.waitForFunction(() => Room.solReady && !Room.busy); await p.waitForFunction(() => !document.querySelector('.solSpot').hidden)
+    const spot = await p.evaluate(() => Room.solRect()), size = await p.evaluate(() => [innerWidth, innerHeight])
+    assert.ok(spot[0] > size[0] * 0.6 && spot[0] + spot[2] <= size[0] + 12 && spot[1] > 0, `Sol is out of view: ${spot}`)
+    await p.click('.solSpot'); await p.waitForFunction(() => !Room.busy); await shot('sol')
+    const tinted = v => p.waitForFunction(v => document.querySelector('[data-key=sol-colorjacket]').value === v, v)
+    const wear = async (tab, o) => { await p.click(`[data-key=sol-tab-outfit-${tab}]`); await p.click(`[data-key=sol-outfit-${o}]`) }
+    for (const [tab, o] of [[1, 'overalls'], [1, 'trench'], [2, 'wizard'], [0, 'critter'], [0, 'pajamas']]) {
+      await wear(tab, o); await p.waitForSelector(`[data-key=sol-outfit-${o}][aria-pressed=true]`)
+      await p.waitForTimeout(300); await shot('sol-' + o)
+    }
+    await tinted('#5b74b8'); await p.fill('[data-key=sol-colorjacket]', '#b86f8c')
+    await p.waitForFunction(() => S.settings.trainer.jacketPajamas === '#b86f8c')
+    await wear(2, 'trail'); await tinted('#e94029')
+    await wear(0, 'pajamas'); await tinted('#b86f8c')
+    await p.click('[data-key=sol-tab-cut-2]'); await p.click('[data-key=sol-cut-ponytail]'); await p.click('[data-key=sol-body-tall]'); await p.waitForFunction(() => S.settings.trainer.cut === 'ponytail' && S.settings.trainer.body === 'tall')
+    await p.click('[data-key=sol-view-1]'); await p.waitForFunction(() => !Room.busy); await shot('sol-face')
+    await p.click('[data-key=sol-portrait-off]'); await p.waitForSelector('[data-key=sol-portrait-off][aria-pressed=true]')
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => V.page === 'shelf'); await p.reload()
+    await p.waitForSelector('.slot'); assert.equal(await p.locator('.solSpot').count(), 0)
+    await p.click('[data-key=room]'); await p.click('[data-key=roomTrainer]')
+    await p.waitForSelector('[data-key=sol-outfit-pajamas][aria-pressed=true]')
+    await p.click('[data-key=sol-portrait-on]'); await wear(2, 'trail')
+    await p.keyboard.press('Escape'); await p.waitForFunction(() => document.activeElement.dataset.key === 'roomTrainer')
+    await p.keyboard.press('Escape'); await p.waitForSelector('.solSpot'); await p.waitForFunction(() => !Room.busy)
+
     const strip = await p.evaluate(() => { // eight frames side by side, as animated sprites often come
       const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 768; c.height = 96; x.fillStyle = '#c05a2a'
       for (let i = 0; i < 8; i++) { x.beginPath(); x.ellipse(i * 96 + 48, 58 - i % 4, 26, 30 - i % 4, 0, 0, 7); x.fill() }

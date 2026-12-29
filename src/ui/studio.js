@@ -7,9 +7,9 @@ const roomNow = () => ({ paper: '', lights: 'none', fill: 'mixed', view: 'hills'
 const decorate = patch => { S.settings.room = { ...S.settings.room, ...patch }; return call('settings', { room: S.settings.room }) }
 
 function roomPage() {
-  if (!threeD) return '<main class="paper"><div class="crumb"><button data-act="back" data-key="back">Done</button></div><h1>Your room</h1><p class="sub">The room is only shown when 3D graphics are available.</p></main>'
+  if (!threeD) return `<main class="paper"><div class="crumb"><button data-act="back" data-key="back">Done</button></div><h1>Your room</h1><p class="sub">The room is only shown when 3D graphics are available.</p>${solLink()}</main>`
   const s = S.settings, r = roomNow(), T = Room.themeOf(s.wall, s.room)
-  return `<main class="paper" data-scroll="room"><div class="crumb"><button data-act="back" data-key="back">Done</button><button data-act="roomReset" data-key="rr">Start over</button></div><h1>Your room</h1><p class="sub">Changes are kept as you make them.</p>
+  return `<main class="paper" data-scroll="room"><div class="crumb"><button data-act="back" data-key="back">Done</button><button data-act="roomReset" data-key="rr">Start over</button></div><h1>Your room</h1><p class="sub">Changes are kept as you make them.</p>${solLink()}
   <h2>Time of day</h2>${chips('roomClock', Room.CLOCKS, s.clock)}
   ${s.clock === 'fast' ? `<label style="margin-top:.9rem">A whole day takes<select data-set="dayMinutes" id="set-dayMinutes" data-key="dayMinutes">${[2, 5, 12, 24, 60].map(n => `<option value="${n}" ${n === s.dayMinutes ? 'selected' : ''}>${n} minutes</option>`).join('')}</select></label>` : ''}
   <h2>Outside the window</h2>${chips('roomView', Room.VIEWS, r.view)}
