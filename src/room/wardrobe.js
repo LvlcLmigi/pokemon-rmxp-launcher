@@ -64,8 +64,8 @@ const FLOOR = -1300
 // `rest` holds the joints of one arm with the arms down: shoulder, elbow and wrist, for the side where x is positive.
 // `shape` is one of the body types in bodies.js; the clothes are cut to fit it.
 export function wardrobe(rest, shape = BODIES.classic) {
-  const mats = [], built = {}, dyed = new Map()
-  const colors = { main: new T.Color(), accent: new T.Color(), metal: new T.Color(), white: new T.Color('#fff6ea'), ink: new T.Color('#1b2436'), denim: new T.Color('#3f5f8f'), sand: new T.Color('#b59a78'), slate: new T.Color('#4a5263'), night: new T.Color('#27344f'), brown: new T.Color('#5b3b2a'), moss: new T.Color('#59663f'), cream: new T.Color('#efe2c6'), plum: new T.Color('#4b3450'), char: new T.Color('#2f3138') }
+  const mats = [], built = new Map(), dyed = new Map()
+  const colors = { outer: new T.Color(), bottom: new T.Color(), shoes: new T.Color(), main: new T.Color(), accent: new T.Color(), metal: new T.Color(), white: new T.Color('#fff6ea'), ink: new T.Color('#1b2436'), denim: new T.Color('#3f5f8f'), sand: new T.Color('#b59a78'), slate: new T.Color('#4a5263'), night: new T.Color('#27344f'), brown: new T.Color('#5b3b2a'), moss: new T.Color('#59663f'), cream: new T.Color('#efe2c6'), plum: new T.Color('#4b3450'), char: new T.Color('#2f3138') }
   let into, limb = 'body'
 
   // cloth('main', { k: .8 }) is the main color, a little darker. `mark` paints a pattern over it in a second color.
@@ -462,8 +462,38 @@ export function wardrobe(rest, shape = BODIES.classic) {
   return {
     names: Object.keys(make),
     // The meshes of one outfit, made the first time it is worn.
-    outfit(name, index) { if (!Object.hasOwn(make, name)) name = 'trail'; if (!built[name]) { into = new T.Group(); limb = 'body'; make[name](); built[name] = sew(into, index) } return built[name] },
-    free() { for (const k in built) for (const o of built[k]) o.geometry.dispose(); for (const m of dyed.values()) m.dispose() },
-    paint(look) { colors.main.set(look.jacket); colors.accent.set(look.lining); colors.metal.set(look.trimColor); for (const f of mats) f() }
+    outfit(name, index, look) {
+      if (look.outfit !== 'layers' && !Object.hasOwn(make, name)) name = 'trail'
+      if (built.has(name)) {
+        const meshes = built.get(name)
+        built.delete(name)
+        built.set(name, meshes)
+        return meshes
+      }
+      into = new T.Group()
+      limb = 'body'
+      make[look.outfit === 'layers' ? 'layers' : name](look)
+      const meshes = sew(into, index)
+      built.set(name, meshes)
+      if (built.size > 4) {
+        const first = built.keys().next().value
+        for (const o of built.get(first)) o.geometry.dispose()
+        built.delete(first)
+      }
+      return meshes
+    },
+    free() {
+      for (const suit of built.values()) for (const o of suit) o.geometry.dispose()
+      for (const m of dyed.values()) m.dispose()
+    },
+    paint(look) {
+      colors.outer.set(look.coatDye || '#255974')
+      colors.bottom.set(look.legDye || '#35435d')
+      colors.shoes.set(look.shoeDye || '#b65036')
+      colors.main.set(look.jacket)
+      colors.accent.set(look.lining)
+      colors.metal.set(look.trimColor)
+      for (const f of mats) f()
+    }
   }
 }

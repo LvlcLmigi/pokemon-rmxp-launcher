@@ -208,17 +208,19 @@ function moveSol(ms) {
   sol.root.position.copy(solHere()); sol.root.rotation.y = Math.PI + SPOT.turn * (1 - close) + turned * close
   if (calm) return
   if (solDrew) { cost += (ms - cost) * 0.2; solDrew = false } // how long a frame takes here
-  solTick += ms; if (held || demo || (blur > 0.5 && close < 0.5)) return // out of sight behind a menu
-  // Slow graphics get fewer steps, and very slow ones a Sol who mostly stands still.
-  const each = cost > 120 ? 8000 : Math.max(quality === 'light' ? 48 : document.hasFocus() ? 30 : 90, cost > 45 ? cost * 3 : 0); if (solTick < each) return
+  if (held || demo || (blur > 0.5 && close < 0.5)) { solTick = 0; return }
+  // Use every available frame in the editor, with a lower idle rate on the shelf.
+  const interval = document.hasFocus() ? (close || sol.busy ? 15 : quality === 'light' ? 32 : 22) : 100
+  solTick += ms
+  if (solTick < interval) return
   const e = !close && boxes.get(focused)
   if (e) { const d = e.group.position.clone().sub(sol.root.position); sol.lookAt(Math.atan2(d.x, Math.max(0.5, d.z + 4)) * 1.1 - SPOT.turn, (e.group.position.y + 0.7 - 5.2) * 0.11) } else sol.lookAt(null)
   sol.move(Math.min(solTick, 150), false); solTick = 0; solDrew = true; dirty = Math.max(dirty, 1)
-  if (++solWait >= (sol.busy ? 2 : 6) && quality !== 'light') { solWait = 0; shadows = true }
+  if (++solWait >= (sol.busy ? 2 : 6) && (quality !== 'light' || close && cost < 32)) { solWait = 0; shadows = true }
 }
 function solRect() { // where Sol is on the page
   if (!sol?.root.visible || !stand) return null
-  const p = solHere(), out = [[-1, 0], [1, 1]].map(([x, y]) => V(p.x + x * 1.05, y * 1.66 * TALL, p.z).project(cam)), [a, b] = out.map(v => [(v.x + 1) / 2 * view.w, (1 - v.y) / 2 * view.h])
+  const p = solHere(), out = [[-1, 0], [1, 1]].map(([x, y]) => V(p.x + x * 1.05, y * 1.66 * TALL * sol.height, p.z).project(cam)), [a, b] = out.map(v => [(v.x + 1) / 2 * view.w, (1 - v.y) / 2 * view.h])
   return [a[0], b[1], b[0] - a[0], a[1] - b[1]]
 }
 function aim() {
@@ -227,7 +229,12 @@ function aim() {
   cam.position.set(mid + lean.x * 0.75, 4.8 + lean.y * 0.4 + dolly * 0.5, d)
   cam.lookAt(mid + lean.x * 0.18, 4.5 - dolly * 0.25, -0.5)
   if (close && sol) { // Sol in the space the menu leaves free, or only the face
-    const p = solHere(), a = view.w / view.h, h = (1.92 - 1.2 * face) * TALL, free = 1 - panelShare, D = Math.max(h, (1.05 - 0.4 * face) * TALL / (a * free)) / 2 / TAN, y = (0.84 + 0.58 * face) * TALL, x = p.x + D * TAN * a * panelShare
+    const p = solHere(), a = view.w / view.h, free = 1 - panelShare
+    const extra = sol.overhead * (1 - face) * .23
+    const h = (1.92 - 1.2 * face + extra) * TALL * sol.height
+    const D = Math.max(h, (1.05 - .4 * face) * TALL / (a * free)) / 2 / TAN
+    const y = (.84 + .58 * face + extra / 2) * TALL * sol.height
+    const x = p.x + D * TAN * a * panelShare
     const q = cam.quaternion.clone(), from = cam.position.clone(); cam.position.set(x, y + 0.25, p.z + D); cam.lookAt(x, y, p.z)
     const to = cam.quaternion.clone(); cam.position.lerpVectors(from, cam.position.clone(), close); cam.quaternion.slerpQuaternions(q, to, close)
   }
@@ -509,6 +516,7 @@ export const Room = {
   hour(h) { day.hour = h; daylight() }, // for tests, and to try an hour out
   chime() { sound('badge'); sol?.play('cheer') },
   sol: setSol, solRect, get solReady() { return Boolean(sol) },
+  solPreview(name) { if (!calm && sol) { sol.play(name); poke() } },
   greet() { if (!calm && sol && !sol.busy) sol.play('wave') },
   solClose(v, share) { if (share) panelShare = share; if (v) turned = 0; const a = close; return tween(720, t => { close = a + (v - a) * t; if (!v && t === 1) face = turned = 0; shadows = true }) },
   solFace(v) { const a = face; return tween(520, t => { face = a + (v - a) * t }) },

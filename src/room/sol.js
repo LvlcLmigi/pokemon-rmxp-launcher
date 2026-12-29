@@ -1,4 +1,5 @@
 // Sol, who stands beside the shelf: the figure, the face, and how they move. See SOL.md for where the model comes from.
+import { idles, rotation } from './idles.js'
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import bytes from './sol.glb'
@@ -120,14 +121,15 @@ export async function makeSol() {
       cut.set(name, { clothes: wardrobe(['L_UpperArm', 'L_LowerArm', 'L_Hand'].map(mm), shape), skeleton: new T.Skeleton(list.map(k => bones[k])) })
       up.add(figure); figure.scale.setScalar(shape.height); figure.position.x = h; figure.rotation.y = face; head.scale.setScalar(shape.head)
       for (const [b, q] of turned) b.quaternion.copy(q); for (const k in now) bones[k].rotation.copy(now[k]); bones.C_Hips.position.copy(hips); void root0
-      if (cut.size > 3) { const old = [...cut.keys()].find(k => k !== name); for (const o of suit) figure.remove(o); suit = []; cut.get(old).clothes.free(); cut.delete(old) }
+      if (cut.size > 3) { const old = [...cut.keys()].find(k => k !== name); for (const o of suit) figure.remove(o); suit = []; cut.get(old).clothes.free(); cut.get(old).skeleton.dispose(); cut.delete(old) }
     }
     clothes = cut.get(name).clothes
   }
-  function dress(name) {
+  function dress(l) {
+    const name = l.outfit === 'layers' ? [l.outfit, l.top, l.outer, l.bottom, l.shoes].join('/') : l.outfit
     if (outfit === name) return; outfit = name
     for (const o of suit) figure.remove(o)
-    suit = clothes.outfit(name, index); for (const o of suit) { figure.add(o); if (!o.skeleton) o.bind(cut.get(Object.keys(BODIES).find(k => BODIES[k] === shape)).skeleton, new T.Matrix4()) }
+    suit = clothes.outfit(name, index, l); for (const o of suit) { figure.add(o); if (!o.skeleton) o.bind(cut.get(Object.keys(BODIES).find(k => BODIES[k] === shape)).skeleton, new T.Matrix4()) }
   }
 
   // ---- how they move ------------------------------------------------------------------
@@ -140,13 +142,24 @@ export async function makeSol() {
     wave: { ms: 2600, mood: 'joy', at: t => { const k = step(0, 0.16, t) * (1 - step(0.84, 1, t)), w = sin(t * 26) * 0.32 * k; return { k, R_Shoulder: [0, 0, 0.12], R_UpperArm: [0, 0.3, -0.35], R_LowerArm: [0.1, -0.35, 1.95 + w], R_Hand: [0, 0, 0.12 + w * 0.9], head: [0, 0, -0.09 * k], open: k } } },
     stretch: { ms: 4200, mood: 'blink', at: t => { const k = step(0, 0.3, t) * (1 - step(0.72, 1, t)); return { k, L_Shoulder: [0, 0, -0.3], R_Shoulder: [0, 0, 0.3], L_UpperArm: [0.25, 0.1, -1.18], R_UpperArm: [0.25, -0.1, 1.18], L_LowerArm: [0, 0.3, -0.75], R_LowerArm: [0, -0.3, 0.75], L_Hand: [0, 0, 0.3], R_Hand: [0, 0, -0.3], head: [0.12 * k, 0, 0.05 * k], back: -0.1 * k, tip: k } } },
     think: { ms: 5200, mood: '', at: t => { const k = step(0, 0.16, t) * (1 - step(0.86, 1, t)); return { k, reach: { R: { to: [0.05, 1.262, -0.125], pole: [0.5, -1, -0.15], twist: 2.6, hand: [0, 0, 0.5] }, L: { to: [0.075, 1.09, -0.2], pole: [-1, -0.5, 0.3], twist: -1.3, hand: [0, 0, 0] } }, curl: 0.75 * k, head: [0.05 * k, 0.12 * k, 0.12 * k], up: k } } },
-    cheer: { ms: 2200, mood: 'joy', at: t => { const k = step(0, 0.14, t) * (1 - step(0.8, 1, t)); return { k, L_UpperArm: [0, -0.35, 0.45], R_UpperArm: [0, 0.35, -0.45], L_LowerArm: [0.2, 0.6, -2.1], R_LowerArm: [0.2, -0.6, 2.1], hop: abs(sin(t * 11)) * k, fist: k } } },
+    cheer: { ms: 2200, mood: 'joy', at: t => { const k = step(0, 0.14, t) * (1 - step(0.8, 1, t)); return { k, L_UpperArm: [0, -0.35, 0.45], R_UpperArm: [0, 0.35, -0.45], L_LowerArm: [0.2, 0.6, -2.1], R_LowerArm: [0.2, -0.6, 2.1], hop: sin(t * 11) ** 2 * k, fist: k } } },
     sway: { ms: 5000, mood: 'fun', at: t => { const k = step(0, 0.15, t) * (1 - step(0.85, 1, t)); return { k, L_UpperArm: [0.42, 0.25, 1.24], R_UpperArm: [0.42, -0.25, -1.24], L_LowerArm: [0, -0.18, 0.2], R_LowerArm: [0, 0.18, -0.2], head: [0, 0.18 * sin(t * 9) * k, 0.07 * sin(t * 9) * k], rock: sin(t * 12) * k } } }
   }
+  Object.assign(G, idles)
+  const drawIdle = rotation()
+  let activity = 'varied', pending = ''
   let time = 0, gesture = null, next = 6, blink = { at: 2, t: 9 }, glance = { at: 3, x: 0, y: 0 }, look = { x: 0, y: 0, hx: 0, hy: 0 }, lean = 0, leanTo = 1, shift = 9, mood = {}, walk = null, wind = V(), before = null, base = 'smile'
   const near = (a, b, k) => a + (b - a) * k
 
-  function play(name) { if (G[name] && !walk) gesture = { ...G[name], name, t: 0 } }
+  function play(name) {
+    if (walk || !Object.hasOwn(G, name)) return
+    if (gesture) {
+      pending = name
+      gesture.fade ??= 0
+      return
+    }
+    gesture = { ...G[name], name, t: 0 }
+  }
 
   // Both feet stay where they are: the knees bend to fit wherever the hips are.
   const up0 = {}, low0 = {}, foot0 = {}
@@ -177,22 +190,38 @@ export async function makeSol() {
   }
 
   function move(ms, still) {
-    const dt = min(0.1, ms / 1000), ease = r => 1 - exp(-dt * r); time += dt
+    const dt = still ? 0 : min(0.15, ms / 1000), ease = r => 1 - exp(-dt * r); if (!still) time += dt
     const breath = sin(time * 1.55), slow = sin(time * 0.43), drift = sin(time * 0.27 + 1)
     // now and then: put the weight on the other leg, look elsewhere, do something
     if (!still) {
       if (time > shift) { leanTo = -leanTo * (0.7 + Math.random() * 0.4); leanTo = Math.sign(leanTo) * min(1.1, max(0.75, abs(leanTo))); shift = time + 7 + Math.random() * 8 }
       if (time > glance.at) { const a = Math.random(); glance = a < 0.45 ? { at: time + 2 + Math.random() * 3, x: 0, y: 0 } : { at: time + 1.2 + Math.random() * 2.4, x: (Math.random() - 0.35) * 0.9, y: (Math.random() - 0.4) * 0.3 } }
-      if (time > next && !gesture) { play(['stretch', 'think', 'sway', 'think', 'sway'][Math.floor(Math.random() * 5)]); next = time + 14 + Math.random() * 16 }
+      if (activity !== 'rest' && time > next && !gesture && !walk) play(drawIdle(activity))
       if (time > blink.at) blink = { at: time + (Math.random() < 0.18 ? 0.32 : 2 + Math.random() * 3.6), t: 0 }
     }
     lean = near(lean, leanTo, ease(1.7)); blink.t += dt
     let g = null
-    if (gesture) { gesture.t += ms / gesture.ms; if (gesture.t >= 1) gesture = null; else g = gesture.at(gesture.t) }
+    if (gesture && !still) {
+      gesture.t += dt * 1000 / gesture.ms
+      if (gesture.fade != null) gesture.fade += dt / .38
+      if (gesture.t >= 1 || gesture.fade >= 1) {
+        gesture = null
+        next = time + (activity === 'quiet' ? 10 : 3) + Math.random() * 5
+        if (pending) { play(pending); pending = '' }
+      }
+    }
+    if (gesture) {
+      g = gesture.at(gesture.t)
+      if (gesture.fade != null) {
+        const weight = 1 - step(0, 1, gesture.fade)
+        for (const key in g) if (typeof g[key] === 'number') g[key] *= weight
+        if (g.head) g.head = g.head.map(n => n * weight)
+      }
+    }
     const k = g?.k || 0, arms = relaxed()
     // walking: a short trip in from the side
     let stride = 0, gait = 0
-    if (walk) {
+    if (walk && !still) {
       walk.t = min(1, walk.t + ms / walk.ms); stride = walk.t * walk.steps * PI; gait = step(0, 0.12, walk.t) * (1 - step(0.82, 1, walk.t))
       figure.position.x = near(walk.from, 0, walk.t < 0.88 ? walk.t * 0.98 / 0.88 : 0.98 + 0.02 * step(0.88, 1, walk.t)); figure.rotation.y = walk.turn * gait
       if (walk.t >= 1) { const done = walk.done; walk = null; figure.position.x = 0; figure.rotation.y = 0; leanTo = 1; done?.() }
@@ -200,7 +229,7 @@ export async function makeSol() {
     // hips over the standing leg, shoulders the other way
     const w = lean * (1 - gait), rock = g?.rock || 0, hop = g?.hop || 0, tip = g?.tip || 0
     const bob = gait * abs(sin(stride)) * 0.022
-    bones.C_Hips.position.set(rest.C_Hips.x + (w * 0.021 + rock * 0.012 + slow * 0.003), rest.C_Hips.y - 0.0085 - abs(w) * 0.003 + breath * 0.0012 + hop * 0.05 + tip * 0.012 - gait * 0.022 + bob, rest.C_Hips.z)
+    bones.C_Hips.position.set(rest.C_Hips.x + (w * 0.021 + rock * 0.012 + slow * 0.003), rest.C_Hips.y - 0.0085 - abs(w) * 0.003 + breath * 0.0012 + hop * 0.05 + tip * 0.012 - gait * 0.022 + bob - (g?.sink || 0), rest.C_Hips.z)
     hipQ.setFromEuler(e.set(0.012, -w * 0.05 + gait * sin(stride) * 0.12, w * 0.045 + rock * 0.03, 'YXZ')); bones.C_Hips.quaternion.copy(hipQ)
     const back = g?.back || 0
     bones.C_Spine.rotation.set(-0.02 + back + gait * 0.03, w * 0.03 - gait * sin(stride) * 0.1, -w * 0.05 - rock * 0.035); bones.C_Chest.rotation.set(0.012 + breath * 0.011 + back, w * 0.02 - gait * sin(stride) * 0.1, -w * 0.022 + drift * 0.008); bones.C_UpperChest.rotation.set(0.01 + breath * 0.014, 0, w * 0.012)
@@ -209,6 +238,7 @@ export async function makeSol() {
       const f = s === 'L' ? -1 : 1, free = max(0, f * w), t = foot0[s].clone(); let yaw = -f * 0.13, pitch = 0
       t.x += f * free * 0.02; t.z -= free * 0.045; yaw -= f * free * 0.16; t.y += hop * 0.045
       if (gait) { const p = stride + (s === 'L' ? 0 : PI), z = cos(p), lift = max(0, sin(p)); t.lerp(V(foot0[s].x, 0.103 + lift * 0.075, 0.02 + z * 0.17), gait); yaw *= 1 - gait; pitch = gait * (lift * 0.35 * (z > 0 ? -1 : 0.8)) }
+      if (s === 'R' && g?.toe) { pitch += .19*g.toe; t.y += .006*g.toe }
       if (tip) { t.y += tip * 0.03; pitch -= tip * 0.22 }
       stand(s, t, yaw, pitch)
     }
@@ -223,7 +253,7 @@ export async function makeSol() {
     if (g?.reach) { bones.C_Hips.updateMatrixWorld(true); for (const s in g.reach) grasp(s, g.reach[s], k) }
     for (const s of ['L', 'R']) FINGER.forEach((n, i) => { const f = s === 'L' ? 1 : -1, c = near(near(0.24 + i * 0.07, 0.03, s === 'R' ? g?.open || 0 : 0), 1.3, g?.fist || g?.curl || 0); for (const d of [1, 2, 3]) bones[`${s}_${n}${d}`].rotation.z = f * c * (d === 1 ? 0.75 : 1) }), bones[s + '_Thumb1'].rotation.set(0, (s === 'L' ? 1 : -1) * -0.15, 0)
     // eyes first, the head follows
-    const at = gaze || glance, calmer = gait ? 0 : 1
+    const at = gaze || (g ? { x:glance.x*(1-k), y:glance.y*(1-k) } : glance), calmer = gait ? 0 : 1
     look.x = near(look.x, at.x * calmer, ease(16)); look.y = near(look.y, at.y * calmer + (g?.up || 0) * 0.25, ease(16)); look.hx = near(look.hx, at.x * calmer, ease(3.4)); look.hy = near(look.hy, at.y * calmer, ease(3.4))
     const h = g?.head || [0, 0, 0]
     bones.C_Neck.rotation.set(-look.hy * 0.25 + 0.01 * breath, look.hx * 0.32 - w * 0.02, w * 0.02 + h[2] * 0.4)
@@ -233,6 +263,7 @@ export async function makeSol() {
     const want = { joy: 0, fun: 0, sorrow: 0, wow: 0, blink: 0, wink: 0 }, lid = blink.t < 0.2 ? sin(min(1, blink.t / 0.2) * PI) : 0
     if (base === 'smile') want.fun = 0.55; if (base === 'focus') want.angry = 0.3; if (base === 'wink') { want.fun = 0.5; want.wink = 1 }
     if (g && gesture?.mood) { if (gesture.mood === 'blink') { want.blink = k * 0.95; want.fun = 0.3 } else want[gesture.mood] = max(want[gesture.mood] || 0, k * 0.8); if (gesture.mood === 'joy') { want.fun = 0; want.a = k * 0.25 } }
+    if (g?.mouth) want.o = g.mouth
     for (const n of FACE) mood[n] = near(mood[n] || 0, want[n] || 0, still ? 1 : ease(9))
     const shut = (1 - max(mood.joy * 0.9, mood.blink, mood.wink * 0.6)) * lid
     for (const m of faces) FACE.forEach((n, i) => { m[i] = mood[n] + (n === 'blink' ? shut : 0) })
@@ -246,16 +277,23 @@ export async function makeSol() {
   const baseSkin = new T.Color('#ffcfb0')
   return {
     root, play, move,
+    get height() { return shape?.height || 1 },
+    get overhead() {
+      if (!gesture || !['reach','stretch'].includes(gesture.name)) return 0
+      return step(0,.27,gesture.t) * (1-step(.76,1,gesture.t)) * (1-step(0,1,gesture.fade || 0))
+    },
     get busy() { return !!(gesture || walk) }, get walking() { return !!walk },
     wear(l) {
-      build(l.body || 'classic'); dress(l.outfit); hairdo.style(l.cut); clothes.paint(l); base = l.expression
+      activity = l.activity || 'varied'
+      if (activity === 'rest' && gesture) gesture.fade ??= 0
+      build(l.body || 'classic'); dress(l); hairdo.style(l.cut); clothes.paint(l); base = l.expression
       own.skin.value.set(l.complexion); for (const c of ['r', 'g', 'b']) own.skin.value[c] /= baseSkin[c]
       own.hair.value.set(l.hairDye); own.iris.value.set(l.iris); own.reach.value = l.cut === 'long' ? 1.81 : l.cut === 'crop' ? 0.61 : 1; brass.color.set(l.trimColor)
       for (const k in worns) for (const o of worns[k]) o.visible = l[k] === 'on'
     },
     light(c) { own.glow.value.copy(c) },
     lookAt(x, y) { gaze = x === null ? null : { x: max(-1.1, min(1.1, x)), y: max(-0.6, min(0.6, y)) } },
-    walkIn(from, done) { gesture = null; walk = { t: 0, from, turn: from > 0 ? PI * 0.42 : -PI * 0.42, ms: 700 + abs(from) * 760, steps: max(2, Math.round(abs(from) / 0.36)), done }; figure.position.x = from },
+    walkIn(from, done) { gesture = null; pending = ''; walk = { t: 0, from, turn: from > 0 ? PI * 0.42 : -PI * 0.42, ms: 700 + abs(from) * 760, steps: max(2, Math.round(abs(from) / 0.36)), done }; figure.position.x = from },
     freeze(t, name, at) { time = t; gesture = name ? { ...G[name], name, t: at } : null } // for tests
   }
 }

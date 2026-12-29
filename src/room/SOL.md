@@ -15,3 +15,14 @@ This applies to that particular beta model. Other VRoid models have their own te
 - **sol.js** has the shading, the accessories and all movement. The feet stay planted because the knees are worked out from where the hips are.
 
 The look is a small set of settings in the local library. Nothing is fetched from an online service. When the system asks for less motion, Sol stands still.
+
+## In the editor
+
+Select Sol beside the shelf or choose Room → Customize Sol. Drag the figure to turn it.
+
+- **Clothes** offers 34 complete sets. Each set remembers its own base and accent colors.
+- **Layers** switches to Mix & match when you pick a piece. A dress replaces the top and bottoms. Switching back to a shirt restores the last bottom choice. Shorts and skirts include tights. Jackets replace the hidden sleeves so elbows can bend without two sleeve surfaces intersecting. Footwear and outerwear are independent.
+- **Hair** has the three original cuts plus the 19 salon styles, build, expression and accessories.
+- **Motion** previews 17 gestures. All gestures and Quiet each use a shuffled rotation. Breathing keeps the basic living pose without scheduling gestures. Launcher and system reduced motion take priority.
+
+The 12 new clips in idles.js use normalized time and joint targets. sol.js blends the poses with gaze, breathing, finger curls and foot placement. Each wardrobe keeps up to four recent outfits per cached body type. Selecting a new color reuses the geometry.

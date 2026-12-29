@@ -343,3 +343,13 @@ input[type=range]{accent-color:var(--red);padding:0}
   .shelfpage .top input{flex-basis:8rem}
   .solEditor .chips{grid-auto-flow:row;grid-template-columns:repeat(auto-fit,minmax(4.25rem,1fr))}
 }
+
+/* Keep the four destinations in reach even on notebook screens. */
+.solEditor .solNav{display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem;position:sticky;top:4rem;z-index:2;background:#142e35;padding:.5rem 0 .75rem;border-bottom:1px solid #ffffff29}
+.solEditor .solNav button{font-size:.89rem;padding:.55rem .1rem;color:#ffe4b6}
+.solEditor .solNav button:hover,.solEditor .solNav button:focus-visible{background:#30716e}
+.solEditor .solOutfit section{scroll-margin-top:8.8rem;padding-bottom:1rem}
+.solEditor .solOutfit section+section{padding-top:1.2rem;border-top:1px solid #ffffff29}
+.solEditor .solOutfit h2{margin:0 0 .4rem}
+.solEditor .solOutfit .solAccessories .chips{grid-template-columns:repeat(2,1fr)}
+.solEditor #sol3{padding-bottom:5rem}

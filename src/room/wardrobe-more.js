@@ -59,6 +59,58 @@ export function more(kit) {
   const wrapped = (y, s) => mix(-34, 46, step(-250, 8, y) ** 0.85) + (s > 0 ? 0 : 2) // two fronts crossing over
 
   return {
+    // The inner sleeves are omitted under a coat, so bent elbows have only one surface.
+    layers({ top, outer, bottom, shoes }) {
+      const dress = top === 'daydress' || top === 'sundress'
+      const roll = top === 'roll', boots = shoes === 'boots'
+      const pattern = { sailor: 'hoops', sundress: 'dots', daydress: 'stars' }[top]
+      const shirt = cloth('main', { mark: pattern, bump: roll ? 'knit' : 'fleece', deep: roll ? 1.4 : .28 })
+      const trim = cloth('accent'), hem = cloth('bottom', { bump: 'denim' })
+      const skirted = dress || bottom === 'pleats'
+      body(shirt, { from: 7, off: 1, to: skirted ? -333 : -397 })
+      band(trim, roll ? { y: 20, h: 30, ribs: 42, fat: 4 } : { h: 10, fat: 3 })
+      if (top === 'tee') star(25, trim, chest(0, -164, 3), facing(0, -164), .8)
+      if (dress) every(-66, -246, 53, y => button(0, y, metal(), { off: 3, r: 4 }))
+      if (outer === 'none' || outer === 'gilet') {
+        const end = roll ? .97 : top === 'sundress' ? .28 : .45
+        sleeves(shirt, { off: 7, fat: 1.08, to: end, cuff: roll ? trim : null })
+        if (!roll) armband(trim, end - .035, end, 8.2, 1.08)
+      }
+      if (skirted) {
+        const pleated = top === 'daydress' || !dress
+        skirt(dress ? shirt : cloth('bottom', { mark:'plaid', markRole:'ink' }),
+          { from:-310, to:pleated ? -855 : -1030, flare:pleated ? 44 : 59, pleats:pleated ? 16 : 0, deep:8, trim })
+        tights(cloth('char'), boots)
+        belt(-301, 27, trim, 6)
+        if (outer === 'none' && dress) bow(-313, 9, trim, .72)
+        else buckle(-314, 10)
+      } else if (bottom === 'shorts') {
+        tights(cloth('ink'), boots)
+        shorts(hem, { to:.41, wide:1.17, trim })
+      } else {
+        const jog = bottom === 'joggers'
+        trousers(jog ? cloth('bottom', { bump:'fleece' }) : hem,
+          { ankle:jog ? .78 : .91, to:boots ? TUCK : 1, cuff:jog && !boots ? cloth('bottom', { k:.65 }) : null })
+        if (jog && !boots) legStripe(trim)
+      }
+      if (outer !== 'none') {
+        const knit = outer === 'cardi', vest = outer === 'gilet'
+        const c = cloth('outer', { bump:knit ? 'knit' : 'denim', deep:knit ? 1.9 : .85 })
+        const edge = cloth('outer', { k:.54 }), gap = y => mix(33, 56, step(-175, 6, y))
+        const end = skirted ? -276 : -408
+        shell(c, gap, { off:10, to:end, edge, r:3 })
+        belt2(end + 20, 20, edge, gap, 11)
+        if (!knit) collar2(c, edge)
+        if (!vest) sleeves(c, { off:8, fat:1.1, cuff:edge })
+        for (const s of [-1,1]) {
+          panel(t => [s*46, mix(-118,-150,t)], t => [s*99, mix(-118,-150,t)], edge, 13)
+          button(s*72, -136, metal(), {off:15, r:4.5, holes:false})
+        }
+        every(-178, end + 30, 58, y => button(gap(y)+9, y, metal(), {off:12,r:4.2,holes:false}))
+      }
+      if (boots) shoe('boot', cloth('shoes'), {sole:'ink', lace:'sand', tall:26})
+      else shoe('sneaker', cloth('shoes'), { sole:'white', lace:'white', cap:'white', tall:shoes === 'high' ? 27 : 12 })
+    },
     // ---- at home ----
     robe() { // a fluffy bathrobe over pajama trousers
       tee('white'); const c = cloth('main', { bump: 'fleece', deep: 2.6 }), t = cloth('accent', { bump: 'fleece', deep: 2 })
