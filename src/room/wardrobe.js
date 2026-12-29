@@ -3,6 +3,8 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { more } from './wardrobe-more.js'
+import { width, depth, thick, BODIES } from './bodies.js'
 
 const { sin, cos, abs, max, min, PI, sign, sqrt } = Math
 const V = (...a) => new T.Vector3(...a)
@@ -44,20 +46,32 @@ const PATTERN = { // white takes the main color; the drawn parts stay as pale ma
     x.beginPath(); x.arc(190, 66, 24, 0, 7); x.fill(); x.fillStyle = '#000'; x.beginPath(); x.arc(201, 58, 21, 0, 7); x.fill()
     x.fillStyle = '#fff'; for (const [a, b] of [[62, 196], [126, 130], [126, 10], [8, 136]]) { x.beginPath(); x.arc(a, b, 6, 0, 7); x.fill() }
   }, true),
+  plaid: () => tile(128, 128, 46, 46, x => {
+    x.fillStyle = '#000'; x.fillRect(0, 0, 128, 128)
+    for (const [a, w, k] of [[14, 40, 0.42], [30, 8, 0.5], [86, 8, 0.55], [100, 4, 0.4]]) { x.fillStyle = `rgba(255,255,255,${k})`; x.fillRect(a, 0, w, 128); x.fillRect(0, a, 128, w) }
+  }, true),
+  waves: () => tile(128, 64, 74, 37, x => { // overlapping fans
+    x.fillStyle = '#000'; x.fillRect(0, 0, 128, 64); x.lineWidth = 3
+    for (const [X, Y] of [[0, 32], [128, 32], [64, 64], [0, 96], [128, 96], [64, 128]]) for (const R of [62, 44, 26]) { x.beginPath(); x.arc(X, Y, R, PI, 2 * PI); if (R === 62) { x.fillStyle = '#000'; x.fill() } x.strokeStyle = '#fff'; x.stroke() }
+  }, true),
+  dots: () => tile(64, 64, 26, 26, x => { x.fillStyle = '#000'; x.fillRect(0, 0, 64, 64); x.fillStyle = '#fff'; for (const [a, b] of [[16, 16], [48, 48]]) { x.beginPath(); x.arc(a, b, 6.5, 0, 7); x.fill() } }, true),
+  hoops: () => tile(8, 128, 30, 92, x => { x.fillStyle = '#000'; x.fillRect(0, 0, 8, 128); x.fillStyle = '#fff'; x.fillRect(0, 32, 8, 64) }, true),
   stripes: () => tile(8, 128, 30, 25, x => { x.fillStyle = '#000'; x.fillRect(0, 0, 8, 128); x.fillStyle = '#fff'; x.fillRect(0, 44, 8, 40) }, true)
 }
 
 const FLOOR = -1300
 
 // `rest` holds the joints of one arm with the arms down: shoulder, elbow and wrist, for the side where x is positive.
-export function wardrobe(rest) {
-  const mats = [], built = {}
-  const colors = { main: new T.Color(), accent: new T.Color(), metal: new T.Color(), white: new T.Color('#fff6ea'), ink: new T.Color('#1b2436'), denim: new T.Color('#3f5f8f'), sand: new T.Color('#b59a78'), slate: new T.Color('#4a5263'), night: new T.Color('#27344f'), brown: new T.Color('#5b3b2a') }
+// `shape` is one of the body types in bodies.js; the clothes are cut to fit it.
+export function wardrobe(rest, shape = BODIES.classic) {
+  const mats = [], built = {}, dyed = new Map()
+  const colors = { main: new T.Color(), accent: new T.Color(), metal: new T.Color(), white: new T.Color('#fff6ea'), ink: new T.Color('#1b2436'), denim: new T.Color('#3f5f8f'), sand: new T.Color('#b59a78'), slate: new T.Color('#4a5263'), night: new T.Color('#27344f'), brown: new T.Color('#5b3b2a'), moss: new T.Color('#59663f'), cream: new T.Color('#efe2c6'), plum: new T.Color('#4b3450'), char: new T.Color('#2f3138') }
   let into, limb = 'body'
 
   // cloth('main', { k: .8 }) is the main color, a little darker. `mark` paints a pattern over it in a second color.
   function cloth(role, { k = 1, bump, deep = 1, mark, markRole = 'accent', rough = 0.86, metal = 0 } = {}) {
-    return once([role, k, bump, deep, mark, markRole, rough].join(), () => {
+    const id = [role, k, bump, deep, mark, markRole, rough].join(); if (dyed.has(id)) return dyed.get(id)
+    return dyed.set(id, (() => {
       const m = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: rough, metalness: metal, vertexColors: true, envMapIntensity: 0.75 })
       if (bump) { m.bumpMap = once('f' + bump, FABRIC[bump]); m.bumpScale = deep }
       const paint = { value: new T.Color() }
@@ -71,7 +85,7 @@ export function wardrobe(rest) {
       }
       mats.push(() => { m.color.copy(colors[role]).multiplyScalar(k); paint.value.copy(colors[markRole]) })
       return m
-    })
+    })()).get(id)
   }
   const metal = (k = 1) => cloth('metal', { k, rough: 0.3, metal: 0.3 })
   const put = o => { o.userData.limb = limb; into.add(o); return o }
@@ -106,15 +120,18 @@ export function wardrobe(rest) {
 
   // ---- the body under the cloth ----
   // half width, height, front and back
-  const rows = [[59, 15, 50, -66], [72, 6, 57, -73], [103, -7, 64, -78], [126, -20, 75, -82], [131, -42, 92, -85], [133, -80, 114, -88], [132, -130, 127, -86], [129, -195, 127, -82], [128, -260, 122, -84], [134, -330, 114, -94], [146, -400, 108, -104], [152, -470, 106, -106], [158, -570, 110, -110], [164, -700, 114, -114]]
+  const rows = [[59, 15, 50, -66], [72, 6, 57, -73], [103, -7, 64, -78], [126, -20, 75, -82], [131, -42, 92, -85], [133, -80, 114, -88], [132, -130, 127, -86], [129, -195, 127, -82], [128, -260, 122, -84], [134, -330, 114, -94], [146, -400, 108, -104], [152, -470, 106, -106], [158, -570, 110, -110], [164, -700, 114, -114], [170, -850, 118, -118], [176, -1000, 122, -122], [182, -1180, 126, -126]]
+    .map(([w, y, f, b]) => [w * width(shape, y), y, ...depth(shape, y, f, b)])
   const side = line(rows.map(([w, y, f, b]) => [w, y, (f - b) / 2])), mid = line(rows.map(([, y, f, b]) => [0, y, (f + b) / 2]))
+  let puff = 0 // how much padded clothes swell between their seams
+  const quilt = y => puff * (abs(sin(y * PI / 58)) ** 0.6 - 0.3)
   const E = 0.86
   const tAt = y => { let lo = 0, hi = 1; for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; if (side.getPoint(m).y > y) lo = m; else hi = m } return lo }
   const dip = (y, a) => 9 * front(a) * (1 - step(15, -9, y)), down = (a, b, y) => step(-a, -b, -y)
   function torso(t, a, off = 0, loose = 1) {
     const q = side.getPoint(t), s = sin(a)
     const fold = loose * down(-30, -100, q.y) * (1 - down(-395, -432, q.y)) * (2.2 * sin(a * 5 + q.y * 0.05) + 1.4 * sin(a * 11 - q.y * 0.07) + 1.6 * sin(q.y * 0.075 + 2 * cos(a * 3)) * down(-260, -400, q.y))
-    const r = 1 + (off + fold) / 110
+    off += puff && loose ? quilt(q.y) : 0; const r = 1 + (off + fold) / 110
     return [q.x * r * sign(s) * abs(s) ** E, q.y - dip(q.y, a) + off * 0.4 * (1 - down(0, -120, q.y)), q.z * r * cos(a) + mid.getPoint(t).z]
   }
   // the point on the front at x, y
@@ -149,18 +166,19 @@ export function wardrobe(rest) {
     const c = armLine[s] ||= new T.CatmullRomCurve3([[SH[0] - 26, SH[1] - 14, SH[2]], [SH[0] + 4, SH[1] - 11, SH[2]], ...[0.35, 0.7].map(k => SH.map((q, i) => mix(q, EL[i], k))), EL, ...[0.33, 0.66, 1].map(k => EL.map((q, i) => mix(q, WR[i], k)))].map(([x, y, z]) => V(x * s, y, z)))
     const p = c.getPointAt(t), d = c.getTangentAt(t), n = V(-s * d.y, s * d.x, 0).normalize(), m = V().crossVectors(d, n).normalize(); if (m.z < 0) m.negate()
     const wear = step(0.12, 0.3, t)
-    const R = (mix(28, 41, step(0, 0.09, t)) - 5 * step(0.1, 0.5, t) - 4 * step(0.6, 1, t)) * fat + off + wear * (1.7 * sin(t * 40 + 2 * a) + 1.1 * sin(t * 67 - 3 * a) + 2.4 * sin(t * 95 + a) * (Math.exp(-(((t - bend) / 0.09) ** 2)) + 0.8 * step(0.8, 1, t)))
+    const R = (mix(28, 41, step(0, 0.09, t)) - 5 * step(0.1, 0.5, t) - 4 * step(0.6, 1, t)) * fat * shape.arm + off + (puff ? quilt(t * 430) : 0) + wear * (1.7 * sin(t * 40 + 2 * a) + 1.1 * sin(t * 67 - 3 * a) + 2.4 * sin(t * 95 + a) * (Math.exp(-(((t - bend) / 0.09) ** 2)) + 0.8 * step(0.8, 1, t)))
     return p.addScaledVector(n, cos(a) * R).addScaledVector(m, sin(a) * R).toArray()
   }
-  function sleeves(mat, { off = 0, fat = 1, cuff, wide } = {}) {
+  function sleeves(mat, { off = 0, fat = 1, cuff, wide, to = 0.985 } = {}) {
     for (const s of [-1, 1]) on(s > 0 ? 'armL' : 'armR', () => {
-      sheet(80, 36, (t, v) => sleeve(s, t * (cuff ? 0.94 : 0.985), v * 2 * PI, off + (wide ? wide * step(0.5, 1, t) : 0), fat), mat, (t, v) => mix(1, 0.68, max(0, -cos(v * 2 * PI))) * mix(0.8, 1, step(0.06, 0.2, t)))
-      if (cuff) sheet(10, 220, (u, v) => { const a = v * 2 * PI, q = sleeve(s, mix(0.93, 0.995, u), a, 0, 1), c = armLine[s].getPointAt(mix(0.93, 0.995, u)), k = (25 + 4 * sin(u * PI) + off * 0.5 + 0.6 * cos(a * 36)) / V(...q).distanceTo(c); return V(...q).sub(c).multiplyScalar(k).add(c).toArray() }, cuff, (u, v) => 0.86 + 0.14 * cos(v * 2 * PI * 36))
+      sheet(80, 36, (t, v) => sleeve(s, t * (cuff ? 0.94 : to), v * 2 * PI, off + (wide ? wide * step(0.5, 1, t) : 0), fat), mat, (t, v) => mix(1, 0.68, max(0, -cos(v * 2 * PI))) * mix(0.8, 1, step(0.06, 0.2, t)))
+      if (cuff) sheet(10, 220, (u, v) => { const a = v * 2 * PI, q = sleeve(s, mix(0.93, 0.995, u), a, 0, 1), c = armLine[s].getPointAt(mix(0.93, 0.995, u)), k = (25 * (1 + (shape.arm - 1) * 0.5) + 4 * sin(u * PI) + off * 0.5 + 0.6 * cos(a * 36)) / V(...q).distanceTo(c); return V(...q).sub(c).multiplyScalar(k).add(c).toArray() }, cuff, (u, v) => 0.86 + 0.14 * cos(v * 2 * PI * 36))
     })
   }
 
   // ---- trousers ----
-  const legRows = [[73, -442, 73, 0, 96], [73, -480, 72, -1, 88], [72, -550, 70, 0, 78], [67, -650, 63, -2, 70], [60, -782, 55, -3, 62], [55, -900, 52, -14, 60], [51, -1040, 50, -18, 58], [49, -1180, 49, -20, 58], [48, -1250, 49, -20, 59]]
+  const legRows = [[73, -442, 73, 0, 96], [73, -480, 72, -1, 88], [72, -550, 70, 0, 78], [67, -650, 63, -2, 70], [60, -782, 55, -3, 62], [55, -900, 52, -14, 60], [51, -1040, 50, -18, 58], [49, -1180, 49, -20, 58], [48, -1250, 49, -20, 59]].map(([x, y, w, z, d]) => { const k = thick(shape, y); return [x * mix(width(shape, -442), 1 + (k - 1) * 0.6, step(-460, -900, y)), y, w * k, z, d * k] })
+  const legOut = y => { let lo = 0, hi = 1; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (legMid.getPoint(m).y > y) lo = m; else hi = m } return legMid.getPoint(lo).x + legWide.getPoint(lo).x }
   const legMid = line(legRows.map(r => [r[0], r[1], r[3]])), legWide = line(legRows.map(r => [r[2], r[1], r[4]]))
   const CROTCH = -442
   function leg(s, t, a, off, shapeOf, seat) {
@@ -288,7 +306,7 @@ export function wardrobe(rest) {
       every(-120, -200, 80, y => { for (const s of [-1, 1]) inside(chest(s * 79, y, 19), facing(s * 79, y), () => solid(new RoundedBoxGeometry(34, 17, 5, 2, 2), cloth('slate'))) })
       solid(new RoundedBoxGeometry(220, 270, 104, 5, 34), cloth('ink', { rough: 0.7 }), [0, -175, -150]); solid(new RoundedBoxGeometry(170, 110, 40, 4, 16), rib(0.8), [0, -225, -205]); solid(new RoundedBoxGeometry(214, 70, 100, 4, 26), cloth('slate'), [0, -58, -158])
       const p = cloth('night'); trousers(p, { hip: 1.02, ankle: 0.76 })
-      for (const s of [-1, 1]) on(s > 0 ? 'legL' : 'legR', () => { solid(new RoundedBoxGeometry(16, 92, 74, 3, 7), p, [s * 137, -640, 2]); solid(new RoundedBoxGeometry(18, 26, 78, 3, 5), cloth('slate'), [s * 138, -600, 2]) })
+      for (const s of [-1, 1]) on(s > 0 ? 'legL' : 'legR', () => { solid(new RoundedBoxGeometry(16, 92, 74, 3, 7), p, [s * (legOut(-640) + 5), -640, 2]); solid(new RoundedBoxGeometry(18, 26, 78, 3, 5), cloth('slate'), [s * (legOut(-640) + 6), -600, 2]) })
       shoe('boot', cloth('brown', { rough: 0.7 }), { sole: 'ink', lace: 'accent', tall: 26 })
     },
     hoodie() {
@@ -395,9 +413,19 @@ export function wardrobe(rest) {
     }
   }
 
+  Object.assign(make, more({
+    T, RoundedBoxGeometry, V, line, list, mix, step, front, tAt, side, mid, torso, chest, turn, down, facing, sleeve, leg, legOut, width: y => width(shape, y), FLOOR, E,
+    cloth, metal, rib, sheet, solid, cord, dashes, on, inside, body, shell, hem, sleeves, trousers, shoe, band, tee, star, button, panel, patch, strap, hood, every,
+    padded(k, f) { puff = k; f(); puff = 0 }
+  }))
+
   // ---- following the skeleton ----
   function weights(l, x, y, z) {
     const two = (a, b, k) => [a, b, k]
+    if (l === 'skirt') { // long hems follow both legs, blended in the middle
+      if (y > -455) l = 'body'
+      else { const h = 1 - step(-455, -600, y) * 0.85, k = step(-70, 70, x), low = step(-760, -1000, y) * 0.8; return h > 0.16 ? ['C_Hips', 'L_UpperLeg', (1 - h) * k, 'R_UpperLeg', (1 - h) * (1 - k)] : ['L_UpperLeg', 'R_UpperLeg', (1 - low) * (1 - k), 'L_LowerLeg', low * k, 'R_LowerLeg', low * (1 - k)] }
+    }
     if (l === 'body') {
       if (y > -99) return two('C_UpperChest', 'C_Neck', 0.55 * step(-4, 26, y) * (1 - step(70, 105, abs(x))))
       if (y > -223) return two('C_Chest', 'C_UpperChest', step(-190, -110, y))
@@ -421,8 +449,8 @@ export function wardrobe(rest) {
       let g = o.geometry; g.applyMatrix4(o.matrixWorld); if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()])
       const P = g.attributes.position, N = g.attributes.normal, n = P.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4)
       for (let i = 0; i < n; i++) {
-        p.fromBufferAttribute(P, i); const [a, b, k] = weights(o.userData.limb, p.x, p.y, p.z)
-        I[i * 4] = index(a); I[i * 4 + 1] = index(b); W[i * 4] = 1 - k; W[i * 4 + 1] = k
+        p.fromBufferAttribute(P, i); const [a, b, k, c, d = 0, e, f = 0] = weights(o.userData.limb, p.x, p.y, p.z)
+        I[i * 4] = index(a); I[i * 4 + 1] = index(b); W[i * 4] = 1 - k - d - f; W[i * 4 + 1] = k; if (c) { I[i * 4 + 2] = index(c); W[i * 4 + 2] = d } if (e) { I[i * 4 + 3] = index(e); W[i * 4 + 3] = f }
         P.setXYZ(i, -p.x / 1000, p.y / 1000 + 1.3, -p.z / 1000); N.setXYZ(i, -N.getX(i), N.getY(i), -N.getZ(i)) // the model looks along -z
       }
       g.setAttribute('skinIndex', new T.BufferAttribute(I, 4)); g.setAttribute('skinWeight', new T.BufferAttribute(W, 4))
@@ -435,6 +463,7 @@ export function wardrobe(rest) {
     names: Object.keys(make),
     // The meshes of one outfit, made the first time it is worn.
     outfit(name, index) { if (!Object.hasOwn(make, name)) name = 'trail'; if (!built[name]) { into = new T.Group(); limb = 'body'; make[name](); built[name] = sew(into, index) } return built[name] },
+    free() { for (const k in built) for (const o of built[k]) o.geometry.dispose(); for (const m of dyed.values()) m.dispose() },
     paint(look) { colors.main.set(look.jacket); colors.accent.set(look.lining); colors.metal.set(look.trimColor); for (const f of mats) f() }
   }
 }

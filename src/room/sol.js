@@ -3,6 +3,8 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import bytes from './sol.glb'
 import { wardrobe } from './wardrobe.js'
+import { BODIES } from './bodies.js'
+import { salon } from './hair.js'
 
 const { sin, cos, abs, max, min, PI, exp } = Math
 const V = (...a) => new T.Vector3(...a), Q = () => new T.Quaternion()
@@ -35,6 +37,7 @@ export async function makeSol() {
     if (!o.isMesh) return
     const k = o.material.userData.part, hair = k === 14 || k === 15, map = o.material.map; map.colorSpace = T.SRGBColorSpace
     if (o.morphTargetInfluences) faces.push(o.morphTargetInfluences)
+    if (k === 9) o.userData.bare = true; if (k === 15) o.userData.hair = true
     const m = o.material = new T.MeshLambertMaterial({ map, side: T.DoubleSide, transparent: [2, 3, 4, 6].includes(k), alphaTest: hair ? 0.35 : 0.02 })
     if ([2, 3, 4].includes(k)) m.color.set(k === 4 ? 0x5b3236 : 0x441e29)
     if ([5, 6].includes(k)) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -k }
@@ -80,18 +83,51 @@ export async function makeSol() {
     })]
   }
 
+  // ---- hair: the original three lengths, and the styles in hair.js ----
+  const hairs = []; figure.traverse(o => { if (o.isMesh && o.userData.hair) hairs.push(o) })
+  hairs.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)
+  const headRest = head.matrixWorld.clone().invert()
+  const hairdo = salon(hairs, head, (geo, at, dir) => { const o = new T.Mesh(geo, brass); o.castShadow = true; new T.Matrix4().compose(at, Q().setFromUnitVectors(V(0, 0, 1), dir.clone().normalize()), V(1, 1, 1)).premultiply(headRest).decompose(o.position, o.quaternion, o.scale); head.add(o); return o })
+  const armAt = bones.L_UpperArm.getWorldPosition(V())
+
   // ---- arms down, the way the clothes are cut ----
   const REST = { L_Shoulder: [0, 0, 0.05], R_Shoulder: [0, 0, -0.05], L_UpperArm: [0.05, 0, 1.2], R_UpperArm: [0.05, 0, -1.2], L_LowerArm: [0, 0.22, 0.02], R_LowerArm: [0, -0.22, -0.02], L_Hand: [0, 0, 0.04], R_Hand: [0, 0, -0.04] }
   const settle = pose => { for (const k in pose) bones[k].rotation.set(...pose[k]) }
   settle(REST); figure.updateMatrixWorld(true)
   const mm = k => { const p = bones[k].getWorldPosition(V()); return [-p.x * 1000, (p.y - 1.3) * 1000, -p.z * 1000] }
-  const clothes = wardrobe(['L_UpperArm', 'L_LowerArm', 'L_Hand'].map(mm))
-  const list = Object.keys(bones), skeleton = new T.Skeleton(list.map(k => bones[k])), index = k => list.indexOf(k)
-  let suit = [], outfit = ''
+  const list = Object.keys(bones), index = k => list.indexOf(k)
+  // ---- body types: joints, bare arms and clothes change together. The last few wardrobes are kept. ----
+  let suit = [], outfit = '', shape = null, clothes = null
+  const cut = new Map(), arms0 = [], joint = { L: bones.L_UpperArm.position.x, R: bones.R_UpperArm.position.x }
+  figure.traverse(o => { if (o.isMesh && o.userData.bare) arms0.push([o, o.geometry.attributes.position.array.slice()]) })
+  function build(name) {
+    if (!Object.hasOwn(BODIES, name)) name = 'classic'
+    if (shape === BODIES[name]) return; shape = BODIES[name]; outfit = ''
+    for (const s of ['L', 'R']) bones[s + '_UpperArm'].position.x = joint[s] + (s === 'L' ? -1 : 1) * shape.shoulder / 1000
+    for (const [o, was] of arms0) { // thicker or thinner around the middle of the arm, easing off at the wrist
+      const P = o.geometry.attributes.position
+      for (let i = 0; i < P.count; i++) {
+        const x = abs(was[i * 3]), k = 1 + (shape.arm - 1) * step(0.1, 0.17, x) * (1 - 0.72 * step(0.42, 0.54, x)), cy = armAt.y, cz = armAt.z
+        P.setY(i, cy + (was[i * 3 + 1] - cy) * k); P.setZ(i, cz + (was[i * 3 + 2] - cz) * k)
+      }
+      P.needsUpdate = true
+    }
+    figure.scale.setScalar(shape.height); head.scale.setScalar(shape.head)
+    if (!cut.has(name)) {
+      const now = Object.fromEntries(Object.keys(REST).map(k => [k, bones[k].rotation.clone()])), hips = bones.C_Hips.position.clone(), turned = Object.entries(bones).map(([k, b]) => [b, b.quaternion.clone()]), h = figure.position.x, root0 = root.matrixWorld.clone()
+      for (const [b] of turned) b.quaternion.identity(); bones.C_Hips.position.copy(rest.C_Hips); settle(REST); head.scale.setScalar(1)
+      const up = figure.parent; up.remove(figure); figure.scale.setScalar(1); figure.position.x = 0; const face = figure.rotation.y; figure.rotation.y = 0; figure.updateMatrixWorld(true)
+      cut.set(name, { clothes: wardrobe(['L_UpperArm', 'L_LowerArm', 'L_Hand'].map(mm), shape), skeleton: new T.Skeleton(list.map(k => bones[k])) })
+      up.add(figure); figure.scale.setScalar(shape.height); figure.position.x = h; figure.rotation.y = face; head.scale.setScalar(shape.head)
+      for (const [b, q] of turned) b.quaternion.copy(q); for (const k in now) bones[k].rotation.copy(now[k]); bones.C_Hips.position.copy(hips); void root0
+      if (cut.size > 3) { const old = [...cut.keys()].find(k => k !== name); for (const o of suit) figure.remove(o); suit = []; cut.get(old).clothes.free(); cut.delete(old) }
+    }
+    clothes = cut.get(name).clothes
+  }
   function dress(name) {
     if (outfit === name) return; outfit = name
     for (const o of suit) figure.remove(o)
-    suit = clothes.outfit(name, index); for (const o of suit) { figure.add(o); if (!o.skeleton) o.bind(skeleton, new T.Matrix4()) }
+    suit = clothes.outfit(name, index); for (const o of suit) { figure.add(o); if (!o.skeleton) o.bind(cut.get(Object.keys(BODIES).find(k => BODIES[k] === shape)).skeleton, new T.Matrix4()) }
   }
 
   // ---- how they move ------------------------------------------------------------------
@@ -131,7 +167,7 @@ export async function makeSol() {
   function grasp(s, { to, pole, twist, hand }, k) {
     const up = bones[s + '_UpperArm'], low = bones[s + '_LowerArm'], side = s === 'L' ? -1 : 1, u0 = low.position.clone(), l0 = bones[s + '_Hand'].position.clone(), a = u0.length(), b = l0.length()
     inv.copy(figure.getWorldQuaternion(Q())).invert(); up.parent.getWorldQuaternion(qp).premultiply(inv)
-    const from = figure.worldToLocal(up.getWorldPosition(V())); A.set(...to).add(V(bones.C_Hips.position.x * 0.6, bones.C_Hips.position.y - rest.C_Hips.y, 0)).sub(from)
+    const from = figure.worldToLocal(up.getWorldPosition(V())); A.set(...to).add(V(0, 0, -(shape.belly * 0.8 + (shape.deep - 1) * 110) / 1000)).add(V(bones.C_Hips.position.x * 0.6, bones.C_Hips.position.y - rest.C_Hips.y, 0)).sub(from)
     const d = min(A.length(), (a + b) * 0.999), n = A.clone().normalize(), c = max(-1, min(1, (a * a + d * d - b * b) / (2 * a * d))), h = Math.sqrt(1 - c * c) * a
     B.set(...pole).addScaledVector(n, -B.dot(n)).normalize(); K.copy(n).multiplyScalar(c * a).addScaledVector(B, h)
     qa.setFromUnitVectors(u0.normalize(), K.clone().normalize()); const f = n.multiplyScalar(d).sub(K).normalize()
@@ -179,7 +215,7 @@ export async function makeSol() {
     // arms: hang a little loose, swing while walking, or do the gesture
     for (const s of ['L', 'R']) {
       const f = s === 'L' ? 1 : -1, sw = gait * sin(stride + (s === 'L' ? PI / 2 : -PI / 2)) * 0.42
-      arms[s + '_UpperArm'] = [0.05 + sw + 0.012 * sin(time * 0.9 + f), 0, f * (1.29 + breath * 0.008 - w * f * 0.03)]; arms[s + '_LowerArm'] = [0, f * (0.2 + gait * 0.3 + 0.025 * sin(time * 0.7 + f)), f * 0.02]; arms[s + '_Shoulder'] = [0, 0, f * (0.05 - breath * 0.012)]
+      arms[s + '_UpperArm'] = [0.05 + sw + 0.012 * sin(time * 0.9 + f), 0, f * (1.29 - shape.spread + breath * 0.008 - w * f * 0.03)]; arms[s + '_LowerArm'] = [0, f * (0.2 + gait * 0.3 + 0.025 * sin(time * 0.7 + f)), f * 0.02]; arms[s + '_Shoulder'] = [0, 0, f * (0.05 - breath * 0.012)]
     }
     for (const j in pose) {
       const to = g?.[j] ? g[j].map((v, i) => near(arms[j][i], v, k)) : arms[j]; for (let i = 0; i < 3; i++) pose[j][i] = near(pose[j][i], to[i], still ? 1 : ease(14)); bones[j].rotation.set(...pose[j])
@@ -212,7 +248,7 @@ export async function makeSol() {
     root, play, move,
     get busy() { return !!(gesture || walk) }, get walking() { return !!walk },
     wear(l) {
-      dress(l.outfit); clothes.paint(l); base = l.expression
+      build(l.body || 'classic'); dress(l.outfit); hairdo.style(l.cut); clothes.paint(l); base = l.expression
       own.skin.value.set(l.complexion); for (const c of ['r', 'g', 'b']) own.skin.value[c] /= baseSkin[c]
       own.hair.value.set(l.hairDye); own.iris.value.set(l.iris); own.reach.value = l.cut === 'long' ? 1.81 : l.cut === 'crop' ? 0.61 : 1; brass.color.set(l.trimColor)
       for (const k in worns) for (const o of worns[k]) o.visible = l[k] === 'on'
