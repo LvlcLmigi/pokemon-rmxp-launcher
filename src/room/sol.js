@@ -246,7 +246,7 @@ export async function makeSol() {
   const baseSkin = new T.Color('#ffcfb0')
   return {
     root, play, move,
-    get size() { return shape?.height || 1 }, get busy() { return !!(gesture || walk) }, get walking() { return !!walk },
+    get size() { return shape?.height || 1 }, get wide() { return shape?.spread || 0 }, get busy() { return !!(gesture || walk) }, get walking() { return !!walk },
     wear(l) {
       build(l.body || 'classic'); dress(l.outfit); hairdo.style(l.cut); clothes.paint(l); base = l.expression
       own.skin.value.set(l.complexion); for (const c of ['r', 'g', 'b']) own.skin.value[c] /= baseSkin[c]

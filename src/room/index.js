@@ -183,10 +183,10 @@ function wake() { for (const e of boxes.values()) if (Math.abs(e.case - want) <=
 
 // `aside` slides everything clear of an open menu.
 let aside = 0
-const far = () => { const a = view.w / view.h, h = 9.75 / 2 / TAN, w = (CASE.width + 0.5 + stand * (1 - aside) * BESIDE) / 2 / TAN / a; return Math.max(h, w) * (1 + aside * 0.34) }
+const far = () => { const a = view.w / view.h, h = 9.75 / 2 / TAN, w = (CASE.width + 0.5 + stand * (1 - aside) * beside()) / 2 / TAN / a; return Math.max(h, w) * (1 + aside * 0.34) }
 // ---- Sol, beside the bookcase ----
 // `stand` makes room at the right, `close` brings the camera over for the page where the look is changed.
-const BESIDE = 3.1, TALL = 3.6, SPOT = { x: 8.65, z: 1.5, turn: -0.2 }
+const beside = () => 3.1 + (sol?.wide || 0) * 3, TALL = 3.6, SPOT = { x: 8.65, z: 1.5, turn: -0.2 }
 let sol = null, solLook = null, solKey = '', solCase = 0, solWait = 0, solTick = 0, solDrew = false, cost = 16, making = null, stand = 0, close = 0, face = 0, turned = 0, panelShare = 0.4
 const solHere = () => V(solCase * CASE.gap + SPOT.x, 0, SPOT.z)
 function setSol(l) { // null takes Sol out of the room
@@ -223,7 +223,7 @@ function solRect() { // where Sol is on the page
 }
 function aim() {
   const d = far() * (1 + dolly * 0.38)
-  const mid = look * CASE.gap + stand * (1 - aside) * BESIDE / 2 + aside * d * TAN * view.w / view.h * 0.16
+  const mid = look * CASE.gap + stand * (1 - aside) * beside() / 2 + aside * d * TAN * view.w / view.h * 0.16
   cam.position.set(mid + lean.x * 0.75, 4.8 + lean.y * 0.4 + dolly * 0.5, d)
   cam.lookAt(mid + lean.x * 0.18, 4.5 - dolly * 0.25, -0.5)
   if (close && sol) { // Sol in the space the menu leaves free, or only the face
